@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Seller Console - codez48 E-sell</title>
+    <script src="/js/cloud-api-bridge.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -110,8 +111,15 @@
                 <h2 class="text-2xl font-bold mb-2 text-white">Coder Console</h2>
                 <p class="text-gray-400 mb-6">Authorized Access Only.</p>
                 <input type="email" id="coder-email-input" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mb-3 text-white focus:outline-none focus:border-blue-500" placeholder="Email Address">
-                <input type="password" id="password-input" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mb-4 text-white focus:outline-none focus:border-blue-500" placeholder="Password">
-                <button onclick="checkLogin()" id="btn-admin-login" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition mb-4">Enter Console</button>
+                <input type="password" id="password-input" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mb-3 text-white focus:outline-none focus:border-blue-500" placeholder="Password">
+                <div id="coder-otp-wrap" class="hidden mb-3 text-left">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-xs font-bold text-blue-400">Email OTP sent to codez4848@gmail.com</span>
+                        <button type="button" onclick="checkLogin(true)" class="text-xs text-blue-300 underline">Resend</button>
+                    </div>
+                    <input type="text" id="coder-otp-input" maxlength="6" inputmode="numeric" class="w-full bg-gray-900 border border-blue-500 rounded-lg p-3 text-white text-center font-mono tracking-widest focus:outline-none" placeholder="6-Digit OTP">
+                </div>
+                <button onclick="checkLogin()" id="btn-admin-login" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition mb-4">Send OTP &amp; Login</button>
                 <div class="flex justify-between text-sm">
                     <button onclick="toggleLoginView('seller')" class="text-white hover:text-gray-300">Seller Login</button>
                     <button onclick="toggleLoginView('register')" class="text-purple-500 hover:text-purple-400">Register</button>
@@ -1819,16 +1827,17 @@
             showPanel('standard-interface');
         };
         const coderEmail = "codez4848@gmail.com";
-        const coderPassword = "codez@48484848";
+        const coderPassword = "Codez@48484848";
 
         // Secret encoding/decryption helpers
         const encodeSecret = (val) => btoa(val);
         const decodeSecret = (val) => atob(val);
 
-        const saveCoderAuth = (email, pass) => {
+        const saveCoderAuth = (email, pass, otpVerified = true) => {
             localStorage.setItem('coderAuth', JSON.stringify({
                 e: encodeSecret(email),
-                p: encodeSecret(pass)
+                p: encodeSecret(pass),
+                otpVerified: !!otpVerified
             }));
         };
 
@@ -1837,26 +1846,82 @@
             if (!stored) return null;
             try {
                 const parsed = JSON.parse(stored);
-                return { email: decodeSecret(parsed.e), password: decodeSecret(parsed.p) };
+                if (!parsed.otpVerified) return null;
+                return { email: decodeSecret(parsed.e), password: decodeSecret(parsed.p), otpVerified: !!parsed.otpVerified };
             } catch { return null; }
         };
 
-        // Login Logic
-        window.checkLogin = async () => {
-            const emailInput = document.getElementById('coder-email-input').value.trim();
+        // Login Logic (Developer Email + Password + 6-Digit Email OTP)
+        window.checkLogin = async (forceResend = false) => {
+            const emailInput = document.getElementById('coder-email-input').value.trim().toLowerCase();
             const passInput = document.getElementById('password-input').value.trim();
+            const errEl = document.getElementById('login-error');
+            const otpWrap = document.getElementById('coder-otp-wrap');
+            const otpInput = document.getElementById('coder-otp-input');
+            const btn = document.getElementById('btn-admin-login');
+            if (errEl) errEl.classList.add('hidden');
 
-            if ((emailInput.toLowerCase() === coderEmail && passInput === "codez@48484848") || emailInput.toLowerCase() === "rajnaga75556@gmail.com") {
-                try {
-                    await signInAnonymously(auth);
-                    saveCoderAuth(coderEmail, coderPassword);
-                    isCoder = true;
-                    enterConsole();
-                } catch (e) {
-                    alert("Authentication Error: " + e.message);
+            if (emailInput !== coderEmail || passInput !== coderPassword) {
+                if (errEl) {
+                    errEl.innerText = 'Access Denied: Only codez4848@gmail.com with exact developer password is allowed.';
+                    errEl.classList.remove('hidden');
                 }
-            } else {
-                document.getElementById('login-error').classList.remove('hidden');
+                return;
+            }
+
+            const otpApi = (window.location.hostname === 'localhost' || window.location.protocol === 'file:')
+                ? 'https://codez48.netlify.app/.netlify/functions/mobile-otp-auth'
+                : '/.netlify/functions/mobile-otp-auth';
+            const otpVal = (otpWrap && !otpWrap.classList.contains('hidden') && otpInput) ? otpInput.value.trim() : '';
+
+            if (forceResend || !/^\d{6}$/.test(otpVal)) {
+                if (btn) btn.innerText = 'Sending OTP...';
+                try {
+                    const res = await fetch(otpApi, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'SEND_OTP', email: coderEmail })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data && data.success) {
+                        if (otpWrap) otpWrap.classList.remove('hidden');
+                        if (btn) btn.innerText = 'Verify OTP & Enter Console';
+                        if (otpInput) otpInput.focus();
+                    } else if (errEl) {
+                        errEl.innerText = (data && data.error) || 'Failed to send OTP email.';
+                        errEl.classList.remove('hidden');
+                        if (btn) btn.innerText = 'Send OTP & Login';
+                    }
+                } catch (e) {
+                    if (errEl) { errEl.innerText = 'OTP Error: ' + e.message; errEl.classList.remove('hidden'); }
+                    if (btn) btn.innerText = 'Send OTP & Login';
+                }
+                return;
+            }
+
+            try {
+                if (btn) btn.innerText = 'Verifying OTP...';
+                const vRes = await fetch(otpApi, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'VERIFY_OTP', email: coderEmail, otp: otpVal })
+                });
+                const vData = await vRes.json().catch(() => ({}));
+                if (!vRes.ok || !vData || !vData.success) {
+                    if (errEl) {
+                        errEl.innerText = (vData && vData.error) || 'Invalid or expired OTP code.';
+                        errEl.classList.remove('hidden');
+                    }
+                    if (btn) btn.innerText = 'Verify OTP & Enter Console';
+                    return;
+                }
+                await signInAnonymously(auth);
+                saveCoderAuth(coderEmail, coderPassword, true);
+                isCoder = true;
+                enterConsole();
+            } catch (e) {
+                alert("Authentication Error: " + e.message);
+                if (btn) btn.innerText = 'Verify OTP & Enter Console';
             }
         };
 
@@ -2244,7 +2309,7 @@
             btn.disabled = true;
 
             const options = {
-                "key": "rzp_live_TUJt8CLvlZ1XEN",
+                "key": "rzp_live_TaX2zuAv0lLUKf",
                 "amount": Math.round(amount * 100),
                 "currency": "INR",
                 "name": "Live Payment Verification",
@@ -2321,8 +2386,14 @@
                 document.getElementById('login-modal').classList.remove('hidden');
             }
 
-            // Handle URL Parameters for specific views
+            // Handle URL Parameters for specific views & pre-fill Seller Admin from Profile Link
             const params = new URLSearchParams(window.location.search);
+            const urlSellerId = (params.get('seller') || params.get('sellerId') || '').trim();
+            if (urlSellerId && !stored && !(coderAuth && coderAuth.email === coderEmail && coderAuth.password === "codez@48484848")) {
+                toggleLoginView('seller');
+                const sellerIdInput = document.getElementById('seller-id-input');
+                if (sellerIdInput) sellerIdInput.value = urlSellerId;
+            }
             const view = params.get('view');
             if (view === 'products') {
                 setTimeout(() => showPanel('standard-interface'), 1000); // Delay to allow login to complete
@@ -2672,7 +2743,22 @@
                     });
                     // Remove from requests
                     await deleteDoc(reqRef);
-                    alert("Seller Approved Successfully!");
+                    // Send Seller ID & Password credentials email to the user via Cloud VM relay
+                    if (data.email && String(data.email).includes('@')) {
+                        fetch('/.netlify/functions/send-login-notification', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                action: 'SELLER_REGISTRATION_ALERT',
+                                sellerEmail: data.email,
+                                sellerId: id,
+                                sellerPassword: data.password || '',
+                                brandName: data.brand || data.username || 'Codez48 Merchant',
+                                planName: data.tier || 'starter'
+                            })
+                        }).catch(() => {});
+                    }
+                    alert("Seller Approved Successfully! Credentials email dispatched to " + (data.email || 'seller') + ".");
                 } else {
                     alert("Error: Request data no longer exists.");
                 }
@@ -3448,6 +3534,17 @@
                 couponData.amount = amount;
             }
 
+            const nowIso = new Date().toISOString();
+            const valNum = Number(couponData.amount || couponData.maxAmount || 100);
+            couponData.type = 'FREE_CREDITS';
+            couponData.value = valNum;
+            couponData.usageLimit = couponData.usageLimit || 100;
+            couponData.timesUsed = 0;
+            couponData.usedCount = 0;
+            couponData.status = 'ACTIVE';
+            couponData.usedBy = {};
+            couponData.createdAt = nowIso;
+
             try {
                 await addDoc(collection(db, "coupons"), couponData);
                 alert("Coupon created successfully!");
@@ -4127,6 +4224,28 @@
 
                     await deleteDoc(doc(db, "products", id));
 
+                    // Clean up matching ads & seller cached product entries so deleted item never lingers in suggestions
+                    try {
+                        const adsSnap = await getDocs(query(collection(db, "ads"), where("productId", "==", id)));
+                        for (const aDoc of adsSnap.docs) {
+                            await deleteDoc(doc(db, "ads", aDoc.id));
+                        }
+                    } catch (_) {}
+                    const ownerSellerId = prodData.sellerId || (currentSeller && currentSeller.sellerId);
+                    if (ownerSellerId) {
+                        try {
+                            const sRef = doc(db, "sellers", ownerSellerId);
+                            const sSnap = await getDoc(sRef);
+                            if (sSnap.exists()) {
+                                const sd = sSnap.data() || {};
+                                const patch = {};
+                                if (Array.isArray(sd.products)) patch.products = sd.products.filter(x => x && x.id !== id);
+                                if (Array.isArray(sd.businessProducts)) patch.businessProducts = sd.businessProducts.filter(x => x && x.id !== id);
+                                if (Object.keys(patch).length > 0) await updateDoc(sRef, patch);
+                            }
+                        } catch (_) {}
+                    }
+
                     // Trigger SELLER_PRODUCT_DELETED email endpoint
                     try {
                         const sellerId = isCoder ? 'admin' : (currentSeller ? currentSeller.sellerId : (prodData.sellerId || 'unknown'));
@@ -4407,7 +4526,22 @@
                 };
 
                 await setDoc(doc(db, "seller_requests", sellerId), requestData);
-                alert(`Registration request submitted successfully!\nYour Seller ID: ${sellerId}\n\nPlease wait for approval.`);
+                // Dispatch Seller ID & Password credentials email via Cloud VM relay immediately
+                if (email && String(email).includes('@')) {
+                    fetch('/.netlify/functions/send-login-notification', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'SELLER_REGISTRATION_ALERT',
+                            sellerEmail: email,
+                            sellerId: sellerId,
+                            sellerPassword: pass,
+                            brandName: brand || username || 'Codez48 Merchant',
+                            planName: 'starter (pending approval)'
+                        })
+                    }).catch(() => {});
+                }
+                alert(`Registration request submitted successfully!\nYour Seller ID: ${sellerId}\nCredentials sent to: ${email}\n\nPlease wait for approval.`);
                 toggleLoginView('main');
             } catch(e) {
                 console.error(e);
@@ -4870,7 +5004,7 @@
         window.viewPublicPage = () => {
             if(!currentSeller) return;
             const urlParam = currentSeller.customUrl || currentSeller.username || currentSeller.sellerId;
-            window.open(`/index.html#seller=${urlParam}`, '_blank');
+            window.open(`/seller/index.html?s=${encodeURIComponent(urlParam)}&sellerId=${encodeURIComponent(currentSeller.sellerId)}`, '_blank');
         };
 
         window.showRefundDetails = (phone, amount, orderId) => {

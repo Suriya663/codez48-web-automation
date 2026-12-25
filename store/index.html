@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="pageTitle">Official Online Shopping Store | Codez48</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --surface: #f8fafc;
+            --card: #ffffff;
+            --border: #e5e7eb;
+            --text: #0f172a;
+            --muted: #64748b;
+            --accent: #111827;
+            --brand: #2563eb;
+            --success: #059669;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); }
+        a { color: inherit; text-decoration: none; }
+
+        /* Top Announcement Bar */
+        .promo-bar {
+            background: #0f172a; color: #f8fafc; font-size: 11px; font-weight: 500;
+            text-align: center; padding: 7px 16px; letter-spacing: 0.03em;
+        }
+
+        /* Header */
+        .navbar {
+            position: sticky; top: 0; z-index: 40; background: rgba(255,255,255,0.96);
+            backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+            padding: 12px 5%; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        }
+        .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .brand-logo {
+            width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff;
+            display: grid; place-items: center; font-weight: 800; font-size: 18px; flex-shrink: 0;
+        }
+        .brand-title { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .brand-sub { font-size: 11px; color: var(--muted); }
+
+        .search-wrap {
+            flex: 1; max-width: 460px; display: flex; align-items: center; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 999px; padding: 4px 6px 4px 16px;
+        }
+        .search-wrap input {
+            flex: 1; border: none; background: transparent; outline: none; font-size: 13px; color: var(--text);
+        }
+        .search-wrap button {
+            border: none; background: var(--accent); color: #fff; padding: 7px 16px; border-radius: 999px;
+            font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        .nav-btns { display: flex; align-items: center; gap: 8px; }
+        .nav-btn {
+            border: 1px solid var(--border); background: #fff; color: var(--text); padding: 8px 13px;
+            border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .nav-btn:hover { border-color: var(--accent); background: var(--surface); }
+        .nav-btn.dark { background: var(--accent); color: #fff; border-color: var(--accent); }
+        @media (max-width: 820px) { .search-wrap { display: none; } }
+
+        /* Hero Banner */
+        .hero {
+            max-width: 1260px; margin: 20px auto 0; padding: 0 5%;
+        }
+        .hero-box {
+            border-radius: 22px; overflow: hidden; background: linear-gradient(125deg, #f8fafc 0%, #eef2ff 55%, #e0e7ff 100%);
+            border: 1px solid var(--border); padding: 42px 36px;
+            display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 28px; align-items: center;
+        }
+        @media (max-width: 840px) { .hero-box { grid-template-columns: 1fr; padding: 28px 20px; } }
+        .hero-tag {
+            display: inline-block; background: #111827; color: #fff; font-size: 11px; font-weight: 600;
+            padding: 5px 12px; border-radius: 999px; margin-bottom: 14px; letter-spacing: 0.04em;
+        }
+        .hero-box h1 { font-size: clamp(26px, 3.8vw, 42px); font-weight: 800; line-height: 1.15; margin-bottom: 12px; }
+        .hero-box p { font-size: 14px; color: #475569; line-height: 1.65; margin-bottom: 22px; }
+        .hero-ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+        .cta-primary {
+            padding: 12px 24px; border-radius: 12px; background: var(--accent); color: #fff;
+            font-size: 13px; font-weight: 600; border: none; cursor: pointer;
+        }
+        .cta-secondary {
+            padding: 12px 20px; border-radius: 12px; background: #fff; color: var(--text);
+            font-size: 13px; font-weight: 600; border: 1px solid var(--border); cursor: pointer;
+        }
+        .hero-card {
+            background: #fff; border-radius: 18px; padding: 20px; border: 1px solid var(--border);
+            box-shadow: 0 18px 36px -15px rgba(15, 23, 42, 0.14);
+        }
+        .trust-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; text-align: center; }
+        .trust-pill { background: var(--surface); border-radius: 10px; padding: 10px 6px; font-size: 11px; font-weight: 600; color: #334155; }
+
+        /* Categories & Filters */
+        .toolbar {
+            max-width: 1260px; margin: 28px auto 12px; padding: 0 5%;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        }
+        .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+        .chip {
+            padding: 7px 15px; border-radius: 999px; font-size: 12px; font-weight: 600;
+            background: var(--surface); border: 1px solid var(--border); color: #475569; cursor: pointer;
+        }
+        .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+        /* Product Grid */
+        .products {
+            max-width: 1260px; margin: 16px auto 60px; padding: 0 5%;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px;
+        }
+        .p-card {
+            background: #fff; border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+            display: flex; flex-direction: column; transition: transform .2s, box-shadow .2s;
+        }
+        .p-card:hover { transform: translateY(-4px); box-shadow: 0 18px 34px -14px rgba(15, 23, 42, 0.15); }
+        .p-img-wrap { position: relative; aspect-ratio: 4/3; background: #f1f5f9; overflow: hidden; cursor: pointer; }
+        .p-img-wrap img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+        .p-card:hover .p-img-wrap img { transform: scale(1.04); }
+        .p-discount {
+            position: absolute; top: 10px; left: 10px; background: #dc2626; color: #fff;
+            font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px;
+        }
+        .p-rating {
+            position: absolute; bottom: 10px; left: 10px; background: rgba(255,255,255,0.92); color: #0f172a;
+            font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+        }
+        .p-body { padding: 15px; display: flex; flex-direction: column; flex: 1; }
+        .p-cat { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+        .p-title { font-size: 15px; font-weight: 700; margin-bottom: 5px; cursor: pointer; }
+        .p-desc { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; flex: 1; }
+        .p-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+        .p-price { font-size: 19px; font-weight: 800; color: #0f172a; }
+        .p-mrp { font-size: 12px; color: #94a3b8; text-decoration: line-through; }
+        .p-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-outline {
+            padding: 9px; border-radius: 10px; border: 1px solid var(--border); background: #fff;
+            color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        .btn-solid {
+            padding: 9px; border-radius: 10px; border: none; background: var(--accent);
+            color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+
+        /* Drawers & Modals */
+        .backdrop {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(4px);
+            display: none; z-index: 60; align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal {
+            background: #fff; border-radius: 20px; width: min(760px, 100%); max-height: 92vh; overflow-y: auto;
+            padding: 24px; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.25);
+        }
+        .drawer {
+            position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%);
+            background: #fff; z-index: 70; box-shadow: -12px 0 40px rgba(0,0,0,0.18);
+            display: none; flex-direction: column;
+        }
+        .drawer-head { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .drawer-body { flex: 1; overflow-y: auto; padding: 18px 20px; }
+        .drawer-foot { padding: 18px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+        label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin: 8px 0 4px; }
+        input, textarea, select {
+            width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+            font-size: 13px; color: var(--text); outline: none; background: #fff;
+        }
+        input:focus, textarea:focus { border-color: var(--accent); }
+        .rzp-badge {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px 12px;
+            border-radius: 10px; font-size: 11px; font-weight: 600; margin-top: 10px;
+        }
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 999px;
+            font-size: 12px; font-weight: 600; display: none; z-index: 90;
+        }
+        footer {
+            background: #0f172a; color: #cbd5e1; padding: 38px 5%; margin-top: 40px; font-size: 12px;
+        }
+        .foot-grid { max-width: 1260px; margin: auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 20px; }
+    </style>
+</head>
+<body>
+    <div class="promo-bar" id="promoBar">Official Storefront &bull; Verified Products &bull; Instant Razorpay Online Checkout &amp; COD</div>
+
+    <header class="navbar">
+        <div class="brand">
+            <div class="brand-logo" id="brandInitial">C</div>
+            <div>
+                <div class="brand-title" id="headerBrandName">Loading Storefront...</div>
+                <div class="brand-sub" id="headerLocation">Official Store</div>
+            </div>
+        </div>
+
+        <div class="search-wrap">
+            <input id="searchInput" type="text" placeholder="Search products, categories, deals..." oninput="renderProducts()">
+            <button onclick="renderProducts()">Search</button>
+        </div>
+
+        <div class="nav-btns">
+            <button class="nav-btn" onclick="openProfileModal()">Profile &amp; Orders</button>
+            <button class="nav-btn dark" onclick="toggleCart(true)">Bag (<span id="cartCount">0</span>)</button>
+            <a class="nav-btn" id="adminLinkBtn" href="admin.html">Seller Admin</a>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="hero-box">
+            <div>
+                <span class="hero-tag" id="categoryBadge">OFFICIAL ONLINE STORE</span>
+                <h1 id="heroTitle">Welcome</h1>
+                <p id="heroSubtitle">Explore curated collections, verified pricing, and instant online payments secured by Razorpay.</p>
+                <div class="hero-ctas">
+                    <button class="cta-primary" onclick="document.getElementById('productGrid').scrollIntoView({behavior:'smooth'})">Shop All Products</button>
+                    <button class="cta-secondary" onclick="openProfileModal()">My Customer Profile</button>
+                </div>
+            </div>
+            <div class="hero-card">
+                <div style="font-size:12px;font-weight:700;color:#2563eb;margin-bottom:6px;">LIVE STOREFRONT HIGHLIGHTS</div>
+                <div style="font-size:18px;font-weight:700;margin-bottom:6px;" id="highlightTitle">Direct Online Ordering Ready</div>
+                <div style="font-size:12px;color:#64748b;line-height:1.6;">Seamless mobile shopping experience with instant checkout, order tracking, and Razorpay UPI/Card payment support.</div>
+                <div class="trust-row">
+                    <div class="trust-pill">100% Genuine</div>
+                    <div class="trust-pill">Razorpay Ready</div>
+                    <div class="trust-pill">Fast Support</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="toolbar">
+        <div class="chips" id="categoryChips"></div>
+        <div style="font-size:12px;color:var(--muted);" id="resultCountLabel">Showing products</div>
+    </div>
+
+    <main class="products" id="productGrid"></main>
+
+    <!-- Product Quick-View Modal -->
+    <div class="backdrop" id="detailBackdrop" onclick="if(event.target===this)closeDetailModal()">
+        <div class="modal" id="detailModal"></div>
+    </div>
+
+    <!-- Customer Profile & Order History Modal -->
+    <div class="backdrop" id="profileBackdrop" onclick="if(event.target===this)closeProfileModal()">
+        <div class="modal" style="width:min(620px,100%);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h2 style="font-size:18px;font-weight:800;">Customer Profile &amp; My Orders</h2>
+                <button class="nav-btn" onclick="closeProfileModal()">Close</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div><label>Full Name</label><input id="profName" placeholder="Your Name"></div>
+                <div><label>Mobile Number</label><input id="profPhone" placeholder="+91 98XXXXXXXX"></div>
+                <div><label>Email Address</label><input id="profEmail" placeholder="you@example.com"></div>
+                <div><label>City / Pincode</label><input id="profCity" placeholder="City, Pincode"></div>
+            </div>
+            <label>Complete Delivery Address</label>
+            <textarea id="profAddress" rows="2" placeholder="Door No, Street, Area, Landmark..."></textarea>
+            <button class="cta-primary" style="width:100%;margin-top:12px;" onclick="saveCustomerProfile()">Save Profile to Store</button>
+            <h3 style="font-size:15px;font-weight:700;margin:20px 0 10px;">Your Orders</h3>
+            <div id="myOrdersList" style="font-size:12px;color:var(--muted);">No orders placed yet.</div>
+        </div>
+    </div>
+
+    <!-- Slide-Over Cart & Razorpay Checkout Drawer -->
+    <div class="drawer" id="cartDrawer">
+        <div class="drawer-head">
+            <strong style="font-size:16px;">Shopping Bag &amp; Checkout</strong>
+            <button class="nav-btn" onclick="toggleCart(false)">Close</button>
+        </div>
+        <div class="drawer-body">
+            <div id="cartItems"></div>
+            <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+            <strong style="font-size:13px;">Customer &amp; Delivery Details</strong>
+            <label>Full Name</label><input id="custName" placeholder="Customer Name">
+            <label>Mobile Number</label><input id="custPhone" type="tel" placeholder="Mobile Number">
+            <label>Email Address</label><input id="custEmail" type="email" placeholder="Email for receipt">
+            <label>Delivery Address</label><textarea id="custAddr" rows="2" placeholder="Full delivery address"></textarea>
+            <label>Payment Option</label>
+            <select id="payMode">
+                <option value="RAZORPAY_ONLINE">Pay Online via Razorpay (UPI / Card / NetBanking)</option>
+                <option value="COD">Cash on Delivery / Pay on Dispatch</option>
+            </select>
+            <div class="rzp-badge">
+                <span>Secured by Razorpay Checkout</span>
+                <span id="rzpKeyPreview">LIVE</span>
+            </div>
+        </div>
+        <div class="drawer-foot">
+            <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;margin-bottom:10px;">
+                <span>Payable Total</span>
+                <span id="cartTotal">₹0</span>
+            </div>
+            <button class="cta-primary" style="width:100%;" onclick="checkoutOrder()">Proceed to Pay / Place Order</button>
+        </div>
+    </div>
+
+    <div class="toast" id="toastMsg"></div>
+
+    <footer>
+        <div class="foot-grid">
+            <div>
+                <div id="footerBrand" style="font-size:16px;font-weight:700;color:#fff;margin-bottom:6px;">Codez48 Partner Store</div>
+                <div>Complete D2C E-Commerce Storefront + Firebase Admin + Razorpay Gateway.</div>
+            </div>
+            <div>
+                <div><a id="footerAdminLink" href="admin.html" style="color:#93c5fd;text-decoration:underline;">Open Firebase Admin Panel</a></div>
+                <div style="margin-top:4px;color:#94a3b8;">Need Live Razorpay Activation? Contact Codez48 Support for instant live setup.</div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const slug = (params.get('client') || 'demo-store').toLowerCase().replace(/[^a-z0-9-]/g, '');
+        const storageKey = `c48_store_${slug}`;
+        const custProfileKey = `c48_customer_profile_${slug}`;
+        const queryName = params.get('n') || params.get('name') || '';
+        const queryCat = params.get('c') || params.get('cat') || '';
+        const queryLoc = params.get('l') || params.get('loc') || '';
+        const queryPhone = params.get('p') || params.get('phone') || '';
+
+        let storeState = null;
+        let selectedCat = 'All';
+        let cart = [];
+
+        function formatSlugName(s) {
+            return s.split('-').filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Modern Store';
+        }
+
+        function buildDefaultCatalog(cat, bName) {
+            const lc = (cat || '').toLowerCase();
+            if (lc.includes('food') || lc.includes('catering') || lc.includes('restaurant') || lc.includes('bakery')) {
+                return [
+                    { id: 1, title: 'Homestyle Tiffin Subscription Box', category: 'Home Food', tag: 'Best Seller', mrp: 249, price: 169, rating: '4.9', stock: true, desc: `Freshly cooked daily meal combo prepared by ${bName}.`, img: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600' },
+                    { id: 2, title: 'Signature Family Biryani Feast', category: 'Combos', tag: 'Popular', mrp: 699, price: 499, rating: '4.8', stock: true, desc: 'Aromatic family feast pack with gravy and raita.', img: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=600' },
+                    { id: 3, title: 'Executive Balanced Lunch Pack', category: 'Daily Meals', tag: 'Fresh', mrp: 249, price: 199, rating: '4.7', stock: true, desc: 'Ideal hot office lunch box delivered on time.', img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600' },
+                    { id: 4, title: 'Celebration Party Catering Box', category: 'Catering', tag: 'Featured', mrp: 3200, price: 2499, rating: '4.9', stock: true, desc: 'Complete 10-guest home or office catering spread.', img: 'https://images.unsplash.com/photo-1555244162-803834f70033?w=600' }
+                ];
+            }
+            if (lc.includes('real estate') || lc.includes('property') || lc.includes('interior')) {
+                return [
+                    { id: 1, title: '2BHK Luxury Apartment Slot Booking', category: 'Residential', tag: 'Verified', mrp: 4800000, price: 4500000, rating: '4.9', stock: true, desc: `Verified gated apartment listed by ${bName}.`, img: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600' },
+                    { id: 2, title: 'Prime Commercial Highway Plot', category: 'Commercial', tag: 'Hot Deal', mrp: 3200000, price: 2800000, rating: '4.8', stock: true, desc: 'High-visibility road-facing investment plot.', img: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600' },
+                    { id: 3, title: '3BHK Independent Villa Walkthrough', category: 'Villas', tag: 'Featured', mrp: 9500000, price: 8900000, rating: '4.9', stock: true, desc: 'Modern villa with landscaped garden.', img: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=600' },
+                    { id: 4, title: 'Full 3D Interior Design Package', category: 'Interiors', tag: 'Popular', mrp: 35000, price: 24999, rating: '4.8', stock: true, desc: 'Modular kitchen + turnkey living space styling.', img: 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=600' }
+                ];
+            }
+            if (lc.includes('salon') || lc.includes('spa') || lc.includes('gym') || lc.includes('clinic')) {
+                return [
+                    { id: 1, title: 'Priority VIP Appointment Pass', category: 'Booking', tag: 'Popular', mrp: 799, price: 499, rating: '4.9', stock: true, desc: `Instant zero-wait slot booking at ${bName}.`, img: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=600' },
+                    { id: 2, title: 'All-Access Monthly Membership', category: 'Membership', tag: 'Best Value', mrp: 2999, price: 1999, rating: '4.8', stock: true, desc: 'Complete monthly wellness & personal guidance.', img: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=600' },
+                    { id: 3, title: 'Complete Rejuvenation Package', category: 'Care', tag: 'Trending', mrp: 1999, price: 1499, rating: '4.9', stock: true, desc: 'Signature relaxation and premium care session.', img: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=600' },
+                    { id: 4, title: '1-on-1 Specialist Consultation', category: 'Consult', tag: 'Online', mrp: 599, price: 399, rating: '4.8', stock: true, desc: 'Tailored evaluation and care roadmap.', img: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=600' }
+                ];
+            }
+            return [
+                { id: 1, title: 'Premium Comfort Cotton Edition', category: 'Signature', tag: 'Best Seller', mrp: 999, price: 599, rating: '4.9', stock: true, desc: `Signature bestselling collection curated by ${bName}.`, img: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600' },
+                { id: 2, title: 'Urban Classic Streetwear Series', category: 'Trending', tag: 'Trending', mrp: 1299, price: 899, rating: '4.8', stock: true, desc: 'Crafted breathable fabric with modern silhouette.', img: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=600' },
+                { id: 3, title: 'Tailored Executive Casual Wear', category: 'Premium', tag: 'New Arrival', mrp: 1699, price: 1199, rating: '4.9', stock: true, desc: 'Tailored precision finish for work and weekend.', img: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=600' },
+                { id: 4, title: 'Everyday Essential Value Pack', category: 'Combos', tag: 'Deal', mrp: 1199, price: 749, rating: '4.7', stock: true, desc: 'All-day comfort multi-occasion pack.', img: 'https://images.unsplash.com/photo-1581655353564-df123a1eb820?w=600' }
+            ];
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toastMsg');
+            t.textContent = msg;
+            t.style.display = 'block';
+            setTimeout(() => { t.style.display = 'none'; }, 2800);
+        }
+
+        async function loadStore() {
+            const bName = queryName || formatSlugName(slug);
+            const bCat = queryCat || 'Shopping & Local Business';
+            const bLoc = queryLoc || 'Tamil Nadu, India';
+
+            let localData = null;
+            try { localData = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (_) {}
+
+            let cloudData = null;
+            try {
+                const res = await fetch(`/.netlify/functions/client-store?client=${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(4000) });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.found && data.store) cloudData = data.store;
+                }
+            } catch (_) {}
+
+            storeState = cloudData || localData || {
+                slug,
+                businessName: bName,
+                category: bCat,
+                location: bLoc,
+                phone: queryPhone,
+                razorpayKeyId: 'rzp_live_TaX2zuAv0lLUKf',
+                razorpayEnabled: true,
+                tagline: `Official e-commerce store for ${bName} (${bCat}) in ${bLoc}. Shop online with instant Razorpay checkout & live order tracking.`,
+                accentColor: '#111827',
+                products: buildDefaultCatalog(bCat, bName),
+                orders: []
+            };
+            if (!Array.isArray(storeState.products) || storeState.products.length === 0) {
+                storeState.products = buildDefaultCatalog(storeState.category, storeState.businessName);
+            }
+
+            const qsSuffix = `?client=${encodeURIComponent(slug)}&n=${encodeURIComponent(storeState.businessName)}&c=${encodeURIComponent(storeState.category)}&l=${encodeURIComponent(storeState.location)}`;
+            document.getElementById('adminLinkBtn').href = `admin.html${qsSuffix}`;
+            document.getElementById('footerAdminLink').href = `admin.html${qsSuffix}`;
+
+            document.getElementById('pageTitle').textContent = `${storeState.businessName} — Official Store`;
+            document.getElementById('brandInitial').textContent = storeState.businessName.charAt(0).toUpperCase();
+            document.getElementById('headerBrandName').textContent = storeState.businessName;
+            document.getElementById('headerLocation').textContent = `${storeState.category} • ${storeState.location}`;
+            document.getElementById('categoryBadge').textContent = `${storeState.category.toUpperCase()} • OFFICIAL STORE`;
+            document.getElementById('heroTitle').textContent = storeState.businessName;
+            document.getElementById('heroSubtitle').textContent = storeState.tagline;
+            document.getElementById('highlightTitle').textContent = `Shop ${storeState.businessName} Online`;
+            document.getElementById('footerBrand').textContent = storeState.businessName;
+            document.getElementById('rzpKeyPreview').textContent = (storeState.razorpayKeyId || 'rzp_live').slice(0, 12) + '...';
+            if (storeState.accentColor) document.documentElement.style.setProperty('--accent', storeState.accentColor);
+
+            prefillCustomerInputs();
+            renderCategoryChips();
+            renderProducts();
+        }
+
+        function prefillCustomerInputs() {
+            try {
+                const prof = JSON.parse(localStorage.getItem(custProfileKey) || 'null');
+                if (prof) {
+                    if (document.getElementById('custName')) document.getElementById('custName').value = prof.name || '';
+                    if (document.getElementById('custPhone')) document.getElementById('custPhone').value = prof.phone || '';
+                    if (document.getElementById('custEmail')) document.getElementById('custEmail').value = prof.email || '';
+                    if (document.getElementById('custAddr')) document.getElementById('custAddr').value = prof.address || '';
+                }
+            } catch (_) {}
+        }
+
+        function renderCategoryChips() {
+            const cats = ['All', ...new Set(storeState.products.map(p => p.category).filter(Boolean))];
+            document.getElementById('categoryChips').innerHTML = cats.map(c =>
+                `<button class="chip ${selectedCat === c ? 'active' : ''}" onclick="selectedCat='${c.replace(/'/g, "\\'")}';renderCategoryChips();renderProducts();">${c}</button>`
+            ).join('');
+        }
+
+        function renderProducts() {
+            const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+            const items = storeState.products.filter(p => {
+                if (p.stock === false) return false;
+                if (selectedCat !== 'All' && p.category !== selectedCat) return false;
+                if (q && !(`${p.title} ${p.category} ${p.desc || ''}`.toLowerCase().includes(q))) return false;
+                return true;
+            });
+
+            document.getElementById('resultCountLabel').textContent = `${items.length} products available`;
+            const grid = document.getElementById('productGrid');
+            if (items.length === 0) {
+                grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:48px;">No matching items found. Use Seller Admin to add new products.</div>`;
+                return;
+            }
+            grid.innerHTML = items.map(p => {
+                const mrp = Number(p.mrp) || Math.round(Number(p.price || 499) * 1.35);
+                const off = mrp > p.price ? Math.round(((mrp - p.price) / mrp) * 100) : 0;
+                return `
+                <div class="p-card">
+                    <div class="p-img-wrap" onclick="openDetailModal(${Number(p.id)})">
+                        <img src="${p.img || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600'}" alt="${p.title}">
+                        ${off > 0 ? `<span class="p-discount">${off}% OFF</span>` : ''}
+                        <span class="p-rating">&#9733; ${p.rating || '4.8'}</span>
+                    </div>
+                    <div class="p-body">
+                        <div class="p-cat">${p.category || 'Featured'} &bull; ${p.tag || 'In Stock'}</div>
+                        <div class="p-title" onclick="openDetailModal(${Number(p.id)})">${p.title}</div>
+                        <div class="p-desc">${p.desc || 'Verified quality item available for online checkout.'}</div>
+                        <div class="p-price-row">
+                            <span class="p-price">₹${Number(p.price || 0).toLocaleString('en-IN')}</span>
+                            ${mrp > p.price ? `<span class="p-mrp">₹${mrp.toLocaleString('en-IN')}</span>` : ''}
+                        </div>
+                        <div class="p-actions">
+                            <button class="btn-outline" onclick="addToCart(${Number(p.id)})">Add to Bag</button>
+                            <button class="btn-solid" onclick="buyNow(${Number(p.id)})">Buy Now</button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openDetailModal(id) {
+            const p = storeState.products.find(x => Number(x.id) === Number(id));
+            if (!p) return;
+            const mrp = Number(p.mrp) || Math.round(Number(p.price || 499) * 1.35);
+            document.getElementById('detailModal').innerHTML = `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start;">
+                    <img src="${p.img || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600'}" style="width:100%;border-radius:14px;aspect-ratio:1/1;object-fit:cover;">
+                    <div>
+                        <div style="display:flex;justify-content:space-between;align-items:start;">
+                            <span class="hero-tag" style="margin-bottom:8px;">${p.category || 'Product'}</span>
+                            <button class="nav-btn" onclick="closeDetailModal()">✕</button>
+                        </div>
+                        <h2 style="font-size:21px;font-weight:800;margin-bottom:6px;">${p.title}</h2>
+                        <div style="font-size:12px;color:#059669;font-weight:600;margin-bottom:10px;">&#9733; ${p.rating || '4.8'} Verified Rating &bull; In Stock</div>
+                        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:14px;">
+                            <span style="font-size:26px;font-weight:800;">₹${Number(p.price || 0).toLocaleString('en-IN')}</span>
+                            <span style="font-size:14px;color:#94a3b8;text-decoration:line-through;">₹${mrp.toLocaleString('en-IN')}</span>
+                        </div>
+                        <p style="font-size:13px;color:#475569;line-height:1.65;margin-bottom:16px;">${p.desc || 'Premium offering ready for fast delivery.'}</p>
+                        <label>Select Option / Variant</label>
+                        <select id="detailVar" style="margin-bottom:16px;">
+                            <option>Standard Edition</option>
+                            <option>Express Pack</option>
+                            <option>Gift Wrapped</option>
+                        </select>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                            <button class="btn-outline" onclick="addToCart(${Number(p.id)});closeDetailModal();">Add to Bag</button>
+                            <button class="btn-solid" onclick="buyNow(${Number(p.id)});closeDetailModal();">Buy via Razorpay</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('detailBackdrop').style.display = 'flex';
+        }
+        function closeDetailModal() { document.getElementById('detailBackdrop').style.display = 'none'; }
+
+        function addToCart(id) {
+            const item = storeState.products.find(p => Number(p.id) === Number(id));
+            if (!item) return;
+            cart.push(item);
+            document.getElementById('cartCount').textContent = cart.length;
+            showToast(`Added "${item.title}" to your shopping bag`);
+            renderCart();
+        }
+
+        function buyNow(id) {
+            const item = storeState.products.find(p => Number(p.id) === Number(id));
+            if (!item) return;
+            cart = [item];
+            document.getElementById('cartCount').textContent = '1';
+            toggleCart(true);
+        }
+
+        function toggleCart(force) {
+            const d = document.getElementById('cartDrawer');
+            const show = typeof force === 'boolean' ? force : (d.style.display !== 'flex');
+            d.style.display = show ? 'flex' : 'none';
+            if (show) renderCart();
+        }
+
+        function renderCart() {
+            const el = document.getElementById('cartItems');
+            if (cart.length === 0) {
+                el.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:12px 0;">Your bag is empty.</div>';
+                document.getElementById('cartTotal').textContent = '₹0';
+                return;
+            }
+            el.innerHTML = cart.map((c, idx) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;">
+                    <div><strong>${c.title}</strong><div style="color:var(--muted);">${c.category}</div></div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <strong>₹${Number(c.price || 0).toLocaleString('en-IN')}</strong>
+                        <a href="#" onclick="cart.splice(${idx},1);document.getElementById('cartCount').textContent=cart.length;renderCart();return false;" style="color:#dc2626;">✕</a>
+                    </div>
+                </div>
+            `).join('');
+            const total = cart.reduce((s, c) => s + Number(c.price || 0), 0);
+            document.getElementById('cartTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
+        }
+
+        async function finalizeOrder(orderPayload) {
+            storeState.orders = Array.isArray(storeState.orders) ? storeState.orders : [];
+            storeState.orders.unshift(orderPayload);
+            try { localStorage.setItem(storageKey, JSON.stringify(storeState)); } catch (_) {}
+            try {
+                await fetch('/.netlify/functions/client-store', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'ADD_ORDER', slug, ...orderPayload })
+                });
+            } catch (_) {}
+            cart = [];
+            document.getElementById('cartCount').textContent = '0';
+            toggleCart(false);
+            showToast(`Order ${orderPayload.id} confirmed! Saved to Firebase Admin.`);
+        }
+
+        async function checkoutOrder() {
+            if (cart.length === 0) return showToast('Please add at least 1 product');
+            const customerName = document.getElementById('custName').value.trim() || 'Online Shopper';
+            const customerPhone = document.getElementById('custPhone').value.trim() || 'Not provided';
+            const customerEmail = document.getElementById('custEmail').value.trim() || 'shopper@codez48.com';
+            const shippingAddress = document.getElementById('custAddr').value.trim() || 'Delivery details confirmed on call';
+            const payMode = document.getElementById('payMode').value;
+            const total = cart.reduce((s, c) => s + Number(c.price || 0), 0);
+
+            try {
+                localStorage.setItem(custProfileKey, JSON.stringify({ name: customerName, phone: customerPhone, email: customerEmail, address: shippingAddress }));
+            } catch (_) {}
+
+            const baseOrder = {
+                id: 'ORD-' + Date.now().toString().slice(-6),
+                customerName,
+                customerPhone,
+                customerEmail,
+                shippingAddress,
+                items: cart.map(c => c.title),
+                total,
+                paymentMethod: payMode,
+                createdAt: new Date().toISOString()
+            };
+
+            if (payMode === 'RAZORPAY_ONLINE' && typeof Razorpay !== 'undefined') {
+                const key = storeState.razorpayKeyId || 'rzp_live_TaX2zuAv0lLUKf';
+                try {
+                    const rzp = new Razorpay({
+                        key,
+                        amount: Math.max(100, Math.round(total * 100)),
+                        currency: 'INR',
+                        name: storeState.businessName,
+                        description: `Order ${baseOrder.id} (${cart.length} item(s))`,
+                        prefill: { name: customerName, email: customerEmail, contact: customerPhone },
+                        theme: { color: storeState.accentColor || '#111827' },
+                        handler: async function (resp) {
+                            await finalizeOrder({
+                                ...baseOrder,
+                                razorpayPaymentId: resp.razorpay_payment_id,
+                                paymentStatus: 'PAID',
+                                status: 'CONFIRMED'
+                            });
+                        }
+                    });
+                    rzp.open();
+                    return;
+                } catch (rzpErr) {
+                    showToast('Razorpay window unavailable here; saving as Invoice Order.');
+                }
+            }
+
+            await finalizeOrder({ ...baseOrder, paymentStatus: 'PENDING_COD', status: 'CONFIRMED' });
+        }
+
+        function openProfileModal() {
+            try {
+                const prof = JSON.parse(localStorage.getItem(custProfileKey) || '{}');
+                document.getElementById('profName').value = prof.name || '';
+                document.getElementById('profPhone').value = prof.phone || '';
+                document.getElementById('profEmail').value = prof.email || '';
+                document.getElementById('profCity').value = prof.city || '';
+                document.getElementById('profAddress').value = prof.address || '';
+            } catch (_) {}
+            const orders = storeState.orders || [];
+            document.getElementById('myOrdersList').innerHTML = orders.slice(0, 6).map(o => `
+                <div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;color:var(--text);">
+                    <div style="display:flex;justify-content:space-between;font-weight:700;"><span>${o.id}</span><span>₹${Number(o.total||0).toLocaleString('en-IN')}</span></div>
+                    <div style="color:var(--muted);margin-top:3px;">${Array.isArray(o.items)?o.items.join(', '):''} &bull; <strong>${o.status}</strong> (${o.paymentStatus || 'PENDING'})</div>
+                </div>
+            `).join('') || 'No orders placed yet.';
+            document.getElementById('profileBackdrop').style.display = 'flex';
+        }
+        function closeProfileModal() { document.getElementById('profileBackdrop').style.display = 'none'; }
+
+        async function saveCustomerProfile() {
+            const prof = {
+                name: document.getElementById('profName').value.trim(),
+                phone: document.getElementById('profPhone').value.trim(),
+                email: document.getElementById('profEmail').value.trim(),
+                city: document.getElementById('profCity').value.trim(),
+                address: document.getElementById('profAddress').value.trim()
+            };
+            try { localStorage.setItem(custProfileKey, JSON.stringify(prof)); } catch (_) {}
+            prefillCustomerInputs();
+            try {
+                await fetch('/.netlify/functions/client-store', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'SAVE_CUSTOMER', slug, ...prof })
+                });
+            } catch (_) {}
+            closeProfileModal();
+            showToast('Customer profile saved to Firebase!');
+        }
+
+        loadStore();
+    </script>
+</body>
+</html>

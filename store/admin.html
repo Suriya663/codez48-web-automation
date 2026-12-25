@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="adminPageTitle">Firebase Commerce Admin | Codez48</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --accent: #111827;
+            --brand: #2563eb;
+            --green: #059669;
+            --red: #dc2626;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+        .shell { display: grid; grid-template-columns: 245px 1fr; min-height: 100vh; }
+        @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } }
+
+        .sidebar {
+            background: #0f172a; color: #f8fafc; padding: 22px 16px;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .side-brand { font-size: 16px; font-weight: 800; padding: 4px 10px 16px; border-bottom: 1px solid #1e293b; margin-bottom: 14px; }
+        .side-sub { font-size: 11px; color: #94a3b8; font-weight: 500; }
+        .nav-item {
+            width: 100%; text-align: left; background: transparent; border: none; color: #cbd5e1;
+            padding: 11px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 4px;
+        }
+        .nav-item:hover, .nav-item.active { background: #1e293b; color: #fff; }
+        .fb-pill {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
+            background: rgba(16, 185, 129, 0.14); color: #34d399; font-size: 11px; font-weight: 700; margin-top: 12px;
+        }
+
+        .main { padding: 24px 4%; }
+        .topbar {
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 22px;
+        }
+        .topbar h1 { font-size: 22px; font-weight: 800; }
+        .btn {
+            padding: 9px 15px; border-radius: 10px; border: 1px solid var(--border); background: #fff;
+            color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .btn-primary { background: #111827; color: #fff; border: none; }
+        .btn-green { background: #059669; color: #fff; border: none; }
+        .btn-danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 16px; margin-bottom: 22px; }
+        .kpi { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+        .kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+        .kpi-val { font-size: 26px; font-weight: 800; margin-top: 6px; }
+
+        .panel { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 22px; }
+        .panel h2 { font-size: 16px; font-weight: 800; margin-bottom: 14px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+        label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin: 6px 0 4px; }
+        input, select, textarea {
+            width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+            background: #f8fafc; color: var(--text); font-size: 13px; outline: none;
+        }
+        input:focus, textarea:focus { border-color: var(--brand); background: #fff; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); font-size: 12px; vertical-align: middle; }
+        th { color: var(--muted); font-size: 11px; text-transform: uppercase; background: #f8fafc; }
+        .thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; background: #e2e8f0; }
+        .badge { padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #d1fae5; color: #065f46; }
+        .badge-warn { background: #fef3c7; color: #92400e; }
+        .badge-off { background: #fee2e2; color: #991b1b; }
+        .section { display: none; }
+        .section.active { display: block; }
+        .toast {
+            position: fixed; right: 20px; bottom: 20px; background: #0f172a; color: #fff;
+            padding: 11px 18px; border-radius: 12px; font-size: 12px; font-weight: 600; display: none; z-index: 90;
+        }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <aside class="sidebar">
+            <div>
+                <div class="side-brand">
+                    <div id="sideStoreName">Store Admin</div>
+                    <div class="side-sub" id="sideStoreCat">Commerce Suite</div>
+                </div>
+                <button class="nav-item active" onclick="showTab('overview', this)">Dashboard Overview</button>
+                <button class="nav-item" onclick="showTab('products', this)">Products &amp; Inventory</button>
+                <button class="nav-item" onclick="showTab('orders', this)">Orders &amp; Payments</button>
+                <button class="nav-item" onclick="showTab('customers', this)">Customer Details (CRM)</button>
+                <button class="nav-item" onclick="showTab('razorpay', this)">Razorpay &amp; Store Setup</button>
+            </div>
+            <div>
+                <div class="fb-pill" id="fbStatusBadge">&#9679; Firebase Synced</div>
+            </div>
+        </aside>
+
+        <main class="main">
+            <div class="topbar">
+                <div>
+                    <h1 id="adminHeaderTitle">Business Admin Panel</h1>
+                    <div style="font-size:12px;color:var(--muted);" id="adminHeaderSub">Firebase Cloud Synced &bull; Full Catalog, Customers &amp; Razorpay Controls</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a id="viewStoreLink" class="btn btn-green" href="index.html">View Live Homepage &nearr;</a>
+                </div>
+            </div>
+
+            <!-- OVERVIEW TAB -->
+            <section id="tab-overview" class="section active">
+                <div class="kpis">
+                    <div class="kpi"><div class="kpi-lbl">Total Sales Revenue</div><div class="kpi-val" id="kpiRev">₹0</div></div>
+                    <div class="kpi"><div class="kpi-lbl">Orders &amp; Bookings</div><div class="kpi-val" id="kpiOrders">0</div></div>
+                    <div class="kpi"><div class="kpi-lbl">Saved Customers</div><div class="kpi-val" id="kpiCustomers">0</div></div>
+                    <div class="kpi"><div class="kpi-lbl">Active Products</div><div class="kpi-val" id="kpiProducts">0</div></div>
+                </div>
+                <div class="panel">
+                    <h2>Live Store Quick Actions</h2>
+                    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">All edits sync directly with Firebase Firestore (`client_stores`) so your customer storefront updates instantly across mobile &amp; desktop.</p>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-primary" onclick="showTab('products', document.querySelectorAll('.nav-item')[1])">+ Add New Product</button>
+                        <button class="btn" onclick="showTab('customers', document.querySelectorAll('.nav-item')[3])">View Customer Details</button>
+                        <button class="btn" onclick="showTab('razorpay', document.querySelectorAll('.nav-item')[4])">Configure Razorpay Gateway</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PRODUCTS TAB -->
+            <section id="tab-products" class="section">
+                <div class="panel">
+                    <h2 id="addFormTitle">+ Add New Product / Catalog Item</h2>
+                    <div class="form-grid">
+                        <div><label>Product / Item Name</label><input id="pTitle" placeholder="e.g. Signature Cotton Kurta"></div>
+                        <div><label>Category</label><input id="pCategory" placeholder="e.g. Apparel / Food / Packages"></div>
+                        <div><label>Sale Price (₹ INR)</label><input id="pPrice" type="number" placeholder="599"></div>
+                        <div><label>Original MRP (₹ INR)</label><input id="pMrp" type="number" placeholder="999"></div>
+                        <div>
+                            <label>Badge Tag</label>
+                            <select id="pTag">
+                                <option value="Best Seller">Best Seller</option>
+                                <option value="Trending">Trending</option>
+                                <option value="New Arrival">New Arrival</option>
+                                <option value="Featured">Featured</option>
+                            </select>
+                        </div>
+                        <div><label>Product Image URL</label><input id="pImg" placeholder="https://images.unsplash.com/..."></div>
+                    </div>
+                    <label>Product Description</label>
+                    <textarea id="pDesc" rows="2" placeholder="Describe features, sizing, or delivery details..."></textarea>
+                    <button class="btn btn-primary" style="margin-top:12px;" onclick="addProduct()">Publish Product to Firebase &amp; Storefront</button>
+                </div>
+
+                <div class="panel">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                        <h2 style="margin:0;">All Products (Inline Edit / Stock / Delete)</h2>
+                        <input id="filterBox" placeholder="Filter products..." oninput="renderInventory()" style="max-width:220px;">
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table>
+                            <thead><tr><th>Item</th><th>Category</th><th>Price (₹)</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody id="inventoryBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ORDERS TAB -->
+            <section id="tab-orders" class="section">
+                <div class="panel">
+                    <h2>Customer Orders &amp; Razorpay Payment Records</h2>
+                    <div style="overflow-x:auto;">
+                        <table>
+                            <thead><tr><th>Order ID</th><th>Customer</th><th>Delivery Address</th><th>Items</th><th>Total &amp; Payment</th><th>Status</th><th>Update</th></tr></thead>
+                            <tbody id="ordersBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- CUSTOMERS CRM TAB -->
+            <section id="tab-customers" class="section">
+                <div class="panel">
+                    <h2>Registered Customer Details (Synced to Firebase)</h2>
+                    <div style="overflow-x:auto;">
+                        <table>
+                            <thead><tr><th>Customer ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>Delivery Address</th><th>Orders / Spend</th></tr></thead>
+                            <tbody id="customersBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RAZORPAY & STORE SETUP TAB -->
+            <section id="tab-razorpay" class="section">
+                <div class="panel" style="border-left:4px solid #2563eb;background:#eff6ff;">
+                    <h2 style="color:#1e3a8a;">Live Razorpay Online Payment Gateway Setup</h2>
+                    <p style="font-size:13px;color:#1e40af;line-height:1.6;">Your storefront already includes Razorpay Checkout (UPI, Cards, NetBanking). To connect settlements directly to your bank account or request live activation support, save your Razorpay Key ID below or contact the Codez48 team for live setup.</p>
+                </div>
+                <div class="panel">
+                    <h2>Store Profile, Firebase &amp; Razorpay Configuration</h2>
+                    <div class="form-grid">
+                        <div><label>Business Display Name</label><input id="sName"></div>
+                        <div><label>Business Category</label><input id="sCategory"></div>
+                        <div><label>Location</label><input id="sLocation"></div>
+                        <div><label>WhatsApp / Support Phone</label><input id="sPhone" placeholder="+91 98XXXXXXXX"></div>
+                        <div><label>Razorpay Key ID (rzp_live_... or rzp_test_...)</label><input id="sRzpKey" placeholder="rzp_live_..."></div>
+                        <div><label>Accent Theme Color</label><input id="sColor" type="color" style="height:40px;padding:3px;"></div>
+                    </div>
+                    <label>Storefront Hero Tagline</label>
+                    <textarea id="sTagline" rows="2"></textarea>
+                    <button class="btn btn-green" style="margin-top:14px;" onclick="saveSettings()">Save &amp; Sync All Settings to Firebase</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div class="toast" id="toastMsg"></div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const slug = (params.get('client') || 'demo-store').toLowerCase().replace(/[^a-z0-9-]/g, '');
+        const storageKey = `c48_store_${slug}`;
+        const qName = params.get('n') || params.get('name') || '';
+        const qCat = params.get('c') || params.get('cat') || '';
+        const qLoc = params.get('l') || params.get('loc') || '';
+
+        let storeState = null;
+
+        function formatSlugName(s) {
+            return s.split('-').filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Modern Business';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toastMsg');
+            t.textContent = msg;
+            t.style.display = 'block';
+            setTimeout(() => { t.style.display = 'none'; }, 2800);
+        }
+
+        function showTab(tabName, btnEl) {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+            const sec = document.getElementById(`tab-${tabName}`);
+            if (sec) sec.classList.add('active');
+            if (btnEl) btnEl.classList.add('active');
+        }
+
+        async function persistStore() {
+            try { localStorage.setItem(storageKey, JSON.stringify(storeState)); } catch (_) {}
+            const fbPill = document.getElementById('fbStatusBadge');
+            try {
+                const res = await fetch('/.netlify/functions/client-store', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'UPSERT', ...storeState, slug })
+                });
+                if (res.ok && fbPill) fbPill.textContent = '● Firebase Synced Live';
+            } catch (_) {
+                if (fbPill) fbPill.textContent = '● Saved Locally (Retry Sync)';
+            }
+            updateStats();
+        }
+
+        async function initAdminPanel() {
+            const bName = qName || formatSlugName(slug);
+            const bCat = qCat || 'Shopping & Retail';
+            const bLoc = qLoc || 'Tamil Nadu, India';
+
+            let localData = null;
+            try { localData = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (_) {}
+            let cloudData = null;
+            try {
+                const res = await fetch(`/.netlify/functions/client-store?client=${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(4000) });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.found && data.store) cloudData = data.store;
+                }
+            } catch (_) {}
+
+            storeState = cloudData || localData || {
+                slug,
+                businessName: bName,
+                category: bCat,
+                location: bLoc,
+                phone: '',
+                razorpayKeyId: 'rzp_live_TaX2zuAv0lLUKf',
+                razorpayEnabled: true,
+                tagline: `Official e-commerce store for ${bName} (${bCat}) in ${bLoc}.`,
+                accentColor: '#111827',
+                products: [
+                    { id: 1, title: `Signature ${bCat} Showcase`, category: bCat, tag: 'Best Seller', mrp: 999, price: 599, stock: true, desc: `Bestselling showcase from ${bName}.`, img: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600' },
+                    { id: 2, title: `Premium Executive Package`, category: bCat, tag: 'Trending', mrp: 1499, price: 999, stock: true, desc: `Customer favorite at ${bName}.`, img: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600' }
+                ],
+                orders: [],
+                customers: []
+            };
+
+            const qsSuffix = `?client=${encodeURIComponent(slug)}&n=${encodeURIComponent(storeState.businessName)}&c=${encodeURIComponent(storeState.category)}&l=${encodeURIComponent(storeState.location)}`;
+            document.getElementById('viewStoreLink').href = `index.html${qsSuffix}`;
+            document.getElementById('adminPageTitle').textContent = `${storeState.businessName} — Firebase Admin`;
+            document.getElementById('sideStoreName').textContent = storeState.businessName;
+            document.getElementById('sideStoreCat').textContent = `${storeState.category} • ${storeState.location}`;
+            document.getElementById('adminHeaderTitle').textContent = `${storeState.businessName} — Commerce Admin`;
+
+            document.getElementById('sName').value = storeState.businessName || '';
+            document.getElementById('sCategory').value = storeState.category || '';
+            document.getElementById('sLocation').value = storeState.location || '';
+            document.getElementById('sPhone').value = storeState.phone || '';
+            document.getElementById('sRzpKey').value = storeState.razorpayKeyId || 'rzp_live_TaX2zuAv0lLUKf';
+            document.getElementById('sTagline').value = storeState.tagline || '';
+            document.getElementById('sColor').value = storeState.accentColor || '#111827';
+
+            updateStats();
+            renderInventory();
+            renderOrders();
+            renderCustomers();
+        }
+
+        function updateStats() {
+            const prods = storeState.products || [];
+            const ords = storeState.orders || [];
+            const custs = storeState.customers || [];
+            const rev = ords.reduce((s, o) => s + Number(o.total || 0), 0);
+            document.getElementById('kpiRev').textContent = `₹${rev.toLocaleString('en-IN')}`;
+            document.getElementById('kpiOrders').textContent = ords.length;
+            document.getElementById('kpiCustomers').textContent = custs.length;
+            document.getElementById('kpiProducts').textContent = prods.filter(p => p.stock !== false).length;
+        }
+
+        function renderInventory() {
+            const q = (document.getElementById('filterBox').value || '').trim().toLowerCase();
+            const list = (storeState.products || []).filter(p => !q || `${p.title} ${p.category}`.toLowerCase().includes(q));
+            document.getElementById('inventoryBody').innerHTML = list.map(p => `
+                <tr>
+                    <td>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <img class="thumb" src="${p.img || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}" alt="">
+                            <div><strong>${p.title}</strong><div style="font-size:11px;color:var(--muted);">${p.tag || ''}</div></div>
+                        </div>
+                    </td>
+                    <td>${p.category || '-'}</td>
+                    <td><input type="number" value="${Number(p.price || 0)}" style="width:90px;padding:5px 8px;" onchange="updatePrice(${Number(p.id)}, this.value)"></td>
+                    <td><span class="badge ${p.stock === false ? 'badge-off' : ''}" style="cursor:pointer;" onclick="toggleStock(${Number(p.id)})">${p.stock === false ? 'Out of Stock' : 'In Stock'}</span></td>
+                    <td><button class="btn btn-danger" style="padding:5px 10px;font-size:11px;" onclick="deleteProduct(${Number(p.id)})">Delete</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No products yet. Add your first product above!</td></tr>';
+        }
+
+        async function addProduct() {
+            const title = document.getElementById('pTitle').value.trim();
+            const category = document.getElementById('pCategory').value.trim() || storeState.category || 'General';
+            const price = Number(document.getElementById('pPrice').value) || 499;
+            const mrp = Number(document.getElementById('pMrp').value) || Math.round(price * 1.3);
+            const tag = document.getElementById('pTag').value;
+            const img = document.getElementById('pImg').value.trim() || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600';
+            const desc = document.getElementById('pDesc').value.trim() || `Direct storefront listing from ${storeState.businessName}.`;
+            if (!title) return showToast('Enter product title');
+            storeState.products.unshift({ id: Date.now(), title, category, price, mrp, rating: '4.9', tag, img, desc, stock: true });
+            document.getElementById('pTitle').value = '';
+            document.getElementById('pPrice').value = '';
+            document.getElementById('pMrp').value = '';
+            document.getElementById('pImg').value = '';
+            document.getElementById('pDesc').value = '';
+            await persistStore();
+            renderInventory();
+            showToast(`Published "${title}" to Firebase & Live Storefront!`);
+        }
+
+        async function updatePrice(id, val) {
+            const item = storeState.products.find(p => Number(p.id) === Number(id));
+            if (item) { item.price = Number(val) || 0; await persistStore(); showToast('Price synced to Firebase!'); }
+        }
+
+        async function toggleStock(id) {
+            const item = storeState.products.find(p => Number(p.id) === Number(id));
+            if (item) { item.stock = (item.stock === false); await persistStore(); renderInventory(); showToast('Stock status updated!'); }
+        }
+
+        async function deleteProduct(id) {
+            storeState.products = storeState.products.filter(p => Number(p.id) !== Number(id));
+            await persistStore();
+            renderInventory();
+            showToast('Product removed from catalog!');
+        }
+
+        async function saveSettings() {
+            storeState.businessName = document.getElementById('sName').value.trim() || storeState.businessName;
+            storeState.category = document.getElementById('sCategory').value.trim() || storeState.category;
+            storeState.location = document.getElementById('sLocation').value.trim() || storeState.location;
+            storeState.phone = document.getElementById('sPhone').value.trim();
+            storeState.razorpayKeyId = document.getElementById('sRzpKey').value.trim() || 'rzp_live_TaX2zuAv0lLUKf';
+            storeState.tagline = document.getElementById('sTagline').value.trim() || storeState.tagline;
+            storeState.accentColor = document.getElementById('sColor').value || '#111827';
+            await persistStore();
+            showToast('Store & Razorpay settings synced to Firebase!');
+        }
+
+        function renderOrders() {
+            const list = storeState.orders || [];
+            document.getElementById('ordersBody').innerHTML = list.map((o, idx) => `
+                <tr>
+                    <td><strong>${o.id}</strong><div style="font-size:10px;color:var(--muted);">${o.createdAt ? o.createdAt.slice(0,10) : ''}</div></td>
+                    <td><strong>${o.customerName}</strong><div style="font-size:11px;color:var(--muted);">${o.customerPhone || ''} ${o.customerEmail ? '• ' + o.customerEmail : ''}</div></td>
+                    <td style="max-width:180px;">${o.shippingAddress || '-'}</td>
+                    <td>${Array.isArray(o.items) ? o.items.join(', ') : '-'}</td>
+                    <td><strong>₹${Number(o.total || 0).toLocaleString('en-IN')}</strong><div style="font-size:10px;color:#059669;">${o.razorpayPaymentId || o.paymentMethod || 'COD'}</div></td>
+                    <td><span class="badge ${o.status === 'PENDING' ? 'badge-warn' : ''}">${o.status || 'CONFIRMED'}</span></td>
+                    <td>
+                        <select style="padding:4px 8px;font-size:11px;" onchange="updateOrderStatus(${idx}, this.value)">
+                            <option ${o.status==='CONFIRMED'?'selected':''}>CONFIRMED</option>
+                            <option ${o.status==='SHIPPED'?'selected':''}>SHIPPED</option>
+                            <option ${o.status==='DELIVERED'?'selected':''}>DELIVERED</option>
+                            <option ${o.status==='CANCELLED'?'selected':''}>CANCELLED</option>
+                        </select>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No customer orders yet. Orders from the storefront appear here live!</td></tr>';
+        }
+
+        async function updateOrderStatus(idx, val) {
+            if (storeState.orders[idx]) {
+                storeState.orders[idx].status = val;
+                await persistStore();
+                renderOrders();
+                showToast(`Order marked ${val}!`);
+            }
+        }
+
+        function renderCustomers() {
+            const list = storeState.customers || [];
+            document.getElementById('customersBody').innerHTML = list.map(c => `
+                <tr>
+                    <td><strong>${c.id || '-'}</strong></td>
+                    <td><strong>${c.name}</strong></td>
+                    <td>${c.phone || '-'}</td>
+                    <td>${c.email || '-'}</td>
+                    <td>${c.address || '-'}</td>
+                    <td><strong>${c.totalOrders || 0}</strong> orders (₹${Number(c.totalSpent || 0).toLocaleString('en-IN')})</td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Customer details appear here automatically when customers save their profile or place orders on your website.</td></tr>';
+        }
+
+        initAdminPanel();
+    </script>
+</body>
+</html>
