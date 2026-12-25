@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Codez48 Pilot — Official Subscription & Payment Gateway</title>
+    <script src="/js/cloud-api-bridge.js"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Razorpay Checkout SDK -->
@@ -37,7 +38,7 @@
                     <h1 class="font-extrabold text-sm sm:text-base tracking-wide text-white flex items-center gap-1.5 sm:gap-2 truncate">
                         CODEZ48 <span class="text-[9px] sm:text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 sm:px-2 py-0.5 rounded-full font-mono uppercase">Razorpay Verified</span>
                     </h1>
-                    <p class="text-[10px] sm:text-[11px] text-slate-400 hidden sm:block truncate">codez48.netlify.app/tools • Official Billing Gateway</p>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 hidden sm:block truncate">codez48.in/tools • Official Billing Gateway</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-4 shrink-0">
@@ -276,7 +277,9 @@
                 </div>
             </div>
 
-            <!-- Single Verified Razorpay Trigger Button -->
+            <!-- Monthly AutoPay Option -->
+<label class="flex items-center justify-between gap-3 bg-blue-500/10 border border-blue-500/30 rounded-xl px-4 py-3 mb-4 cursor-pointer"><div><div class="text-xs font-bold text-blue-300">Monthly AutoPay (Auto-Renew Plan)</div><div class="text-[11px] text-slate-400">Automatically renew via UPI AutoPay / Card every month. Cancel anytime.</div></div><input type="checkbox" id="page-autopay-toggle" checked class="w-4 h-4 accent-blue-500 rounded"></label>
+<!-- Single Verified Razorpay Trigger Button -->
             <div class="space-y-3">
                 <button onclick="launchRazorpayCheckout()" id="page-btn-razorpay"
                     class="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold py-4 rounded-xl text-xs uppercase tracking-widest transition shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2">
@@ -318,7 +321,7 @@
     </div>
 
     <footer class="border-t border-slate-800 py-6 text-center text-xs text-slate-600">
-        Codez48 Technologies • Razorpay Live Approved Gateway • codez48.netlify.app
+        Codez48 Technologies • Razorpay Live Approved Gateway • codez48.in
     </footer>
 
     <!-- Firebase SDK Modules -->
@@ -681,7 +684,9 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
                 btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> Initializing Gateway...`;
             }
 
-            let orderData = null;
+            const autoPayEl = document.getElementById('page-autopay-toggle');
+const wantAutoPay = !!(autoPayEl && autoPayEl.checked && plan.id !== 'TRIAL');
+let orderData = null;
             try {
                 const resp = await fetch('/.netlify/functions/razorpay-create-order', {
                     method: 'POST',
@@ -689,6 +694,8 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
                     body: JSON.stringify({
                         amount: finalPaise,
                         currency: "INR",
+autoPay: wantAutoPay,
+planName: `${plan.name} Monthly`,
                         notes: { userId: uid, userEmail: email, planId: plan.id, coupon: activeCoupon ? activeCoupon.code : 'NONE' }
                     })
                 });
@@ -700,12 +707,17 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
             try {
                 const redirectUrl = `${window.location.origin}${window.location.pathname}?uid=${encodeURIComponent(uid)}&plan=${plan.id}&payment_status=success`;
                 const options = {
-                    key: "rzp_live_TaX2zuAv0lLUKf",
+                    key: (orderData && orderData.key_id) || "rzp_live_TaX2zuAv0lLUKf",
                     amount: finalPaise,
                     currency: "INR",
                     name: "Codez48 Technologies",
                     description: `${plan.name} (${plan.credits} AI Credits)`,
-                    order_id: orderData ? orderData.id : undefined,
+                    subscription_id: (orderData && orderData.subscription_id) ? orderData.subscription_id : undefined,
+order_id: (!(orderData && orderData.subscription_id) && orderData) ? orderData.id : undefined,
+recurring: (orderData && orderData.subscription_id) ? '1' : undefined,
+method: { upi: true, card: true, netbanking: true, wallet: true, emandate: true },
+upi: { flow: 'intent' },
+config: { display: { blocks: { upi_apps: { name: 'UPI Apps (GPay / PhonePe / Paytm)', instruments: [{ method: 'upi' }] } }, sequence: ['block.upi_apps'], preferences: { show_default_blocks: true } } },
                     callback_url: redirectUrl,
                     redirect: false,
                     prefill: { email: email, contact: "9443210987" },

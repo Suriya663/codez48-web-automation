@@ -17,12 +17,12 @@ exports.handler = async (event, context) => {
     }
 
     try {
-        const { amount, currency, receipt, notes } = JSON.parse(event.body);
+        const { amount, currency, receipt, notes, autoPay, planName } = JSON.parse(event.body);
 
         const keyId = process.env.RAZORPAY_KEY_ID;
         const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
-        console.log(`[RAZORPAY_CREATE_ORDER] KeyID Present: ${!!keyId}, KeySecret Present: ${!!keySecret}`);
+        console.log(`[RAZORPAY_CREATE_ORDER] KeyID Present: ${!!keyId}, KeySecret Present: ${!!keySecret}, autoPay: ${!!autoPay}`);
 
         if (!keyId || !keySecret) {
             return {
@@ -36,6 +36,56 @@ exports.handler = async (event, context) => {
         }
 
         const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+        const paise = Math.round(Number(amount || 0));
+
+        // Monthly AutoPay Subscription Mode (Razorpay Plans + Subscriptions API)
+        if (autoPay && paise >= 100) {
+            try {
+                const planResp = await fetch('https://api.razorpay.com/v1/plans', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Basic ${auth}` },
+                    body: JSON.stringify({
+                        period: 'monthly',
+                        interval: 1,
+                        item: {
+                            name: String(planName || 'Codez48 Pilot Monthly AutoPay').slice(0, 120),
+                            amount: paise,
+                            currency: currency || 'INR',
+                            description: 'Monthly recurring AI Credits & Pilot Access'
+                        }
+                    })
+                });
+                const planData = await planResp.json();
+                if (planResp.ok && planData && planData.id) {
+                    const subResp = await fetch('https://api.razorpay.com/v1/subscriptions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Basic ${auth}` },
+                        body: JSON.stringify({
+                            plan_id: planData.id,
+                            total_count: 120,
+                            quantity: 1,
+                            customer_notify: 1,
+                            notes: notes || {}
+                        })
+                    });
+                    const subData = await subResp.json();
+                    if (subResp.ok && subData && subData.id) {
+                        return {
+                            statusCode: 200,
+                            headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                ...subData,
+                                subscription_id: subData.id,
+                                autoPay: true,
+                                key_id: keyId
+                            })
+                        };
+                    }
+                }
+            } catch (subErr) {
+                console.warn('[RAZORPAY_AUTOPAY_FALLBACK]', subErr.message);
+            }
+        }
 
         const response = await fetch('https://api.razorpay.com/v1/orders', {
             method: 'POST',
@@ -44,7 +94,7 @@ exports.handler = async (event, context) => {
                 'Authorization': `Basic ${auth}`
             },
             body: JSON.stringify({
-                amount: Math.round(amount),
+                amount: paise,
                 currency: currency || 'INR',
                 receipt: receipt || `receipt_${Date.now()}`,
                 notes: notes || {},
