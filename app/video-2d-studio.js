@@ -430,12 +430,14 @@
             '1) Scale & Proportions: buildings are ~240-320px tall; humans are scale 0.95 (~220px); kids scale 0.72; dogs/cats scale 0.85; cars scale 0.95 (~270px wide, proportional to buildings & humans).',
             '2) Background Parallax: set "bgScrollMode":"none" when characters are standing/talking on a street, and "bgScrollMode":"follow_vehicle" ONLY when a car or train is driving continuously across the scene.',
             '3) Varied Non-Repetitive Gestures & Emotions: for EACH turn, choose a distinct action, emotion ("happy"|"surprised"|"worried"|"angry"|"calm"|"excited"), handShape ("open"|"point"|"fist"|"wave"|"phone"|"thumbs_up"), armEnergy (0.4..1.4), and armAngleOffset (-0.6..0.6) so characters NEVER repeat the same robotic arm loop!',
+            '4) Camera & Framing: for each turn, set "cameraFocus": "wide" | "speaker" | "phone" | "vehicle" (e.g. use "phone" to smoothly zoom in onto the phone screen when calling/typing, "vehicle" when driving).',
+            '5) Grounded Stillness: characters with action "idle" stand firmly grounded without bouncing; only "walk", "celebrate", or "fly_fall" move vertically.',
             'Character types: human, woman, kid, dog, cat, robot.',
-            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, phone_call, fly_fall, fallen, idle.',
+            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, phone_call, phone_type, fly_fall, fallen, idle.',
             'Backgrounds: neighborhood, city, railway, park, studio, sunset.',
             'Optional scene vehicle: {"type":"car"|"train","color":"#dc2626","scale":0.95,"driverName":"Ravi","xStart":-220,"xEnd":610,"y":595,"impactSec":2.2}.',
             'Each character: {"id":"char_1","name":"...","type":"human","color":"#2563eb","scale":0.95,"xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
-            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","analysis":{"scaleNotes":"...","motionPlan":"..."},"scenes":[{"bg":"city","bgScrollMode":"none","vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","emotion":"excited","handShape":"open","armEnergy":1.1,"armAngleOffset":0.2,"startSec":0.35,"endSec":3.4}]}]}'
+            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","analysis":{"scaleNotes":"...","motionPlan":"..."},"scenes":[{"bg":"city","bgScrollMode":"none","vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","cameraFocus":"wide","emotion":"excited","handShape":"open","armEnergy":1.1,"armAngleOffset":0.2,"startSec":0.35,"endSec":3.4}]}]}'
         ].filter(Boolean).join('\n');
 
         const payload = {
@@ -515,6 +517,7 @@
                     speakerId: speaker.id,
                     text: String(t.text || ''),
                     action: t.action || 'talk_gesture',
+                    cameraFocus: t.cameraFocus || (t.action === 'phone_call' || t.action === 'phone_type' ? 'phone' : 'wide'),
                     emotion: t.emotion || 'calm',
                     handShape: t.handShape || '',
                     armEnergy: typeof t.armEnergy === 'number' ? clamp(t.armEnergy, 0.3, 1.6) : 1.0,
@@ -1062,23 +1065,26 @@
             ? Math.abs(Math.sin(t * 6)) * -18
             : action === 'walk'
                 ? Math.abs(Math.sin(t * 7)) * -6
-                : Math.sin(t * 2.4) * 2.2;
+                : 0;
 
-        let lArm = 0.18, lFore = -0.18, rArm = -0.18, rFore = 0.18;
+        let lArm = 0.14, lFore = -0.14, rArm = -0.14, rFore = 0.14;
         if (action === 'wave') {
             rArm = -2.45 + Math.sin(t * 8 * armEnergy) * 0.25 + armOff;
             rFore = -0.55 + Math.sin(t * 8 * armEnergy + 0.5) * 0.35;
-            lArm = 0.24; lFore = -0.25;
+            lArm = 0.18; lFore = -0.18;
         } else if (action === 'point') {
             rArm = -1.35 + Math.sin(t * 3) * 0.06 + armOff;
             rFore = -0.15;
-            lArm = 0.22; lFore = -0.35;
+            lArm = 0.18; lFore = -0.25;
         } else if (action === 'thumbs_up') {
             rArm = -1.1; rFore = -1.15;
-            lArm = 0.2; lFore = -0.25;
+            lArm = 0.18; lFore = -0.2;
         } else if (action === 'phone_call') {
             rArm = -1.45; rFore = -1.48;
-            lArm = 0.25; lFore = -0.35;
+            lArm = 0.2; lFore = -0.25;
+        } else if (action === 'phone_type') {
+            rArm = -0.78; rFore = -1.05 + Math.sin(t * 11) * 0.08;
+            lArm = 0.72; lFore = 1.02;
         } else if (action === 'celebrate') {
             rArm = -2.55 + Math.sin(t * 9) * 0.22; rFore = -0.35;
             lArm = 2.55 - Math.sin(t * 9) * 0.22; lFore = 0.35;
@@ -1159,9 +1165,11 @@
         drawBoneSegment(ctx, 34, 10, 8, skin, showBones);
         ctx.translate(0, 34);
         drawArticulatedHand(ctx, skin, handShape, t, false, showBones);
-        if (action === 'phone_call' || handShape === 'phone') {
-            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
-            ctx.beginPath(); ctx.roundRect(-6, -4, 13, 22, 3); ctx.fill(); ctx.stroke();
+        if (action === 'phone_call' || action === 'phone_type' || handShape === 'phone') {
+            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.roundRect(-8, -6, 16, 26, 3.5); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(-6, -3, 12, 19);
         }
         ctx.restore();
 
@@ -1358,10 +1366,31 @@
             acc += scenes[i].durationSec;
         }
 
-        drawBackground(ctx, scene.bg, globalTime, !!scene.driving);
         const activeTurn = (scene.turns || []).find(tr => localTime >= tr.startSec && localTime <= tr.endSec) || null;
         const speakerChar = activeTurn ? scene.characters.find(c => c.id === activeTurn.speakerId) : null;
         const prog = clamp(localTime / Math.max(0.1, scene.durationSec), 0, 1);
+
+        // Smooth Cinematic Camera Zoom & Pan (zooms in on phone screen or speaker when requested!)
+        let targetZoom = 1.0, camX = CANVAS_W / 2, camY = CANVAS_H / 2;
+        if (activeTurn && activeTurn.cameraFocus === 'phone' && speakerChar) {
+            const sx = speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x;
+            const sy = speakerChar.yStart !== undefined ? speakerChar.yStart + (speakerChar.yEnd - speakerChar.yStart) * easeInOut(prog) : speakerChar.y;
+            targetZoom = 1.75; camX = sx + 20; camY = sy - 165;
+        } else if (activeTurn && activeTurn.cameraFocus === 'speaker' && speakerChar) {
+            const sx = speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x;
+            const sy = speakerChar.yStart !== undefined ? speakerChar.yStart + (speakerChar.yEnd - speakerChar.yStart) * easeInOut(prog) : speakerChar.y;
+            targetZoom = 1.32; camX = sx; camY = sy - 150;
+        }
+        inst.camZoom = inst.camZoom ? inst.camZoom + (targetZoom - inst.camZoom) * 0.12 : targetZoom;
+        inst.camX = inst.camX !== undefined ? inst.camX + (camX - inst.camX) * 0.12 : camX;
+        inst.camY = inst.camY !== undefined ? inst.camY + (camY - inst.camY) * 0.12 : camY;
+
+        ctx.save();
+        ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
+        ctx.scale(inst.camZoom, inst.camZoom);
+        ctx.translate(-inst.camX, -inst.camY);
+
+        drawBackground(ctx, scene.bg, globalTime, !!scene.driving);
 
         // Render Characters with Keyframe Trajectories & Impact/Fall Physics
         scene.characters.forEach((ch) => {
@@ -1410,6 +1439,7 @@
                 draw2dCarAndDriver(ctx, vx, v.y || 595, v.color || '#dc2626', v.driverName, driverSpeaking, activeTurn, localTime, globalTime, isMoving);
             }
         }
+        ctx.restore(); // end camera transform
 
         ctx.save();
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
