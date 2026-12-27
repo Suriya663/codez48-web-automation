@@ -15,12 +15,29 @@
 
 // --- CONFIGURATION & STATE ---
 const API_BASE = 'https://codez48.netlify.app/.netlify/functions';
-let defaultLaptopIp = (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') ? '10.30.23.18' : '127.0.0.1';
+let defaultLaptopIp = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) ? '127.0.0.1' : '10.28.144.18';
 let savedIp = (typeof localStorage !== 'undefined' && localStorage.getItem('codez48_laptop_ip')) || defaultLaptopIp;
 let LAPTOP_BRIDGE_URL = 'http://' + savedIp + ':4849';
 
 let isPilotOnline = false;
+let isLanOnline = false;
+let isCloudRelayOnline = false;
 let ws = null;
+let isWsConnecting = false;
+let wsReconnectTimer = null;
+let wsHeartbeatTimer = null;
+let activePilotNodeId = (typeof localStorage !== 'undefined' && localStorage.getItem('codez48_pilot_id')) || 'USR-CDZ48-DEMO-7555-PILOT-NODE';
+
+function isDirectLanAllowed() {
+    if (typeof window === 'undefined') return true;
+    const proto = window.location.protocol;
+    const host = window.location.hostname;
+    // Direct LAN http:// / ws:// works on Android WebView (file:), http:, or localhost; blocked by Mixed Content on external https:
+    if (proto === 'https:' && host !== 'localhost' && host !== '127.0.0.1') {
+        return false;
+    }
+    return true;
+}
 let appMode = 'mobile'; // Default to mobile mode!
 let activePlan = null; // No plan selected by default!
 let activeModelTier = 'basic';
@@ -217,6 +234,7 @@ function setAppMode(mode, save = true) {
         if (btnLaptop) btnLaptop.classList.add('active');
         if (btnMobile) btnMobile.classList.remove('active');
         if (subText) subText.innerHTML = 'Active Mode: <strong>Laptop CLI Bridge</strong>';
+        checkLaptopStatus();
     } else {
         document.body.classList.remove('laptop-mode');
         if (btnLaptop) btnLaptop.classList.remove('active');
@@ -655,6 +673,14 @@ async function submitMessage() {
     }
     saveChats();
 
+    // 0. INLINE 2D BONE-RIGGED VIDEO STUDIO
+    if (files.length === 0 && typeof window.hasSelected2dVideoMode === 'function'
+        && (window.hasSelected2dVideoMode() || (typeof window.is2dVideoRequest === 'function' && window.is2dVideoRequest(text)))
+        && typeof window.execute2dVideoChatRequest === 'function') {
+        await window.execute2dVideoChatRequest(text, activeChat, sessionChatId);
+        return;
+    }
+
     // 1. IMAGE GENERATION PROMPT (POLLINATIONS AI WITH WATERMARK CROPPING & FALLBACK)
     if (isImagePrompt(text)) {
         const cleanPrompt = extractImagePrompt(text);
@@ -780,6 +806,26 @@ async function submitMessage() {
             lowerPrompt.includes('ஸ்டோர் ப்ரொஃபைல்')
         );
 
+        // 1.95 PERSONALIZED PILOT MODE TRIGGER (Category Selection First -> Autonomous Execution)
+        const pendingCategoryReply = window.__pendingPersonalizedChoice ? (
+            (lowerPrompt === '1' || lowerPrompt.includes('business') || lowerPrompt.includes('பிசினஸ்')) ? 'business' :
+            (lowerPrompt === '2' || lowerPrompt.includes('coding') || lowerPrompt.includes('education') || lowerPrompt.includes('course') || lowerPrompt.includes('கோடிங்') || lowerPrompt.includes('படிப்பு')) ? 'education' :
+            (lowerPrompt === '3' || lowerPrompt.includes('money') || lowerPrompt.includes('earn') || lowerPrompt.includes('freelance') || lowerPrompt.includes('வருமானம்')) ? 'freelance' :
+            null
+        ) : null;
+        if (window.__pendingPersonalizedChoice) window.__pendingPersonalizedChoice = false;
+
+        const isPersonalizedRequest = !!pendingCategoryReply || (
+            lowerPrompt.includes('personalized') ||
+            lowerPrompt.includes('personalise') ||
+            lowerPrompt.includes('personalize') ||
+            lowerPrompt.includes('personal mode') ||
+            lowerPrompt.includes('பர்சனலைஸ்') ||
+            lowerPrompt.includes('பர்சனல் மோடு') ||
+            lowerPrompt.includes('google maps lead') ||
+            lowerPrompt.includes('auto outreach')
+        );
+
         if (isBalanceCheck) {
             const totalCredits = 2500;
             const used = Number(localStorage.getItem('codez48_credits_used') || 0);
@@ -791,52 +837,138 @@ async function submitMessage() {
             const sellerId = localStorage.getItem('codez48_pilot_id') || 'C48-NODE-7555';
             responseText = `### 🏪 Codez48 Seller Store & Business Profile\n\nஉங்கள் பிசினஸ் ப்ரொஃபைல் திரை திறக்கப்பட்டுள்ளது.\n\n- **Pilot ID**: \`${sellerId}\`\n- **அதிகாரப்பூர்வ கடை லிங்க்**: https://codez48.netlify.app/store/?seller=${sellerId}\n- **பொருட்கள் மேலாண்மை**: https://codez48.netlify.app/store/products.html?seller=${sellerId}\n\nநீங்கள் உங்கள் பொருட்களை எளிதாக இணைத்துக் கொள்ளலாம்!`;
         }
+        else if (isPersonalizedRequest) {
+            let domain = pendingCategoryReply || null;
+            if (!domain) {
+                if (lowerPrompt.includes('education') || lowerPrompt.includes('course') || lowerPrompt.includes('coding') || lowerPrompt.includes('class') || lowerPrompt.includes('படிப்பு') || lowerPrompt.includes('கோடிங்')) domain = 'education';
+                else if (lowerPrompt.includes('freelance') || lowerPrompt.includes('earn') || lowerPrompt.includes('money') || lowerPrompt.includes('gig') || lowerPrompt.includes('வருமானம்')) domain = 'freelance';
+                else if (lowerPrompt.includes('business') || lowerPrompt.includes('lead') || lowerPrompt.includes('maps') || lowerPrompt.includes('outreach') || lowerPrompt.includes('பிசினஸ்')) domain = 'business';
+            }
+
+            if (domain && (appMode === 'laptop' || isLanOnline || isCloudRelayOnline)) {
+                const targetDomain = domain;
+                let dispatched = false;
+                if (isDirectLanAllowed()) {
+                    try {
+                        const pRes = await fetch(`${LAPTOP_BRIDGE_URL}/api/personalized`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ domain: targetDomain }),
+                            signal: AbortSignal.timeout(45000)
+                        });
+                        if (pRes.ok) {
+                            const pData = await pRes.json();
+                            dispatched = !!pData.success;
+                            responseText = `### Personalized Mode Active (${targetDomain.toUpperCase()})\n\nDesktop execution finished cleanly via local bridge.`;
+                        }
+                    } catch (_) {}
+                }
+                if (!dispatched) {
+                    dispatchCloudRemoteEvent('PERSONALIZED', { domain: targetDomain });
+                    responseText = `### Personalized Mode Activated (${targetDomain.toUpperCase()})\n\nQueued **${targetDomain.toUpperCase()}** workflow via Cloud Relay to your Desktop CLI (\`node cli.js pilot\`).`;
+                }
+            } else {
+                window.__pendingPersonalizedChoice = true;
+                openPersonalizedModal();
+                responseText = `### Personalized Pilot Mode Activated\n\nஎந்த வகையான ஆட்டோமேஷன் வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்:\n- **[1] Business Automation** (Google Maps leads + WhatsApp/Email Outreach + Instant Store)\n- **[2] Coding & Education** (Course & Coding Track Registration)\n- **[3] Money Making & Freelance** (Contract Scouting & Proposals)\n\nதேர்ந்தெடுத்தவுடன் AI தானாகவே அனைத்து வேலைகளையும் செய்துவிடும்.`;
+            }
+        }
         // 2. IN LAPTOP MODE -> Execute on Laptop CLI Bridge or Cloud Relay via Firebase
         else if (appMode === 'laptop') {
             let executed = false;
-            if (isPilotOnline) {
+
+            // Refresh Bridge URL from Cloud Node Registry if LAN is not yet verified
+            if (isDirectLanAllowed() && !isLanOnline) {
+                try {
+                    const nodeRes = await fetch(`${API_BASE}/remote-device-sync?action=GET_SESSION&pilotId=${encodeURIComponent(activePilotNodeId)}`, { signal: AbortSignal.timeout(3000) });
+                    if (nodeRes.ok) {
+                        const nodeData = await nodeRes.json();
+                        if (nodeData.hostIp) {
+                            savedIp = nodeData.hostIp;
+                            localStorage.setItem('codez48_laptop_ip', savedIp);
+                            LAPTOP_BRIDGE_URL = `http://${savedIp}:${nodeData.port || 4849}`;
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            // Tier 1: Direct LAN Execution (60s timeout for PPT, Playwright, File Edits & Personalized workflows)
+            if (isDirectLanAllowed()) {
                 try {
                     const res = await fetch(`${LAPTOP_BRIDGE_URL}/api/execute`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ goal: text, plan: activePlan }),
-                        signal: AbortSignal.timeout(5000)
+                        signal: AbortSignal.timeout(60000)
                     });
                     if (res.ok) {
                         const data = await res.json();
                         executed = true;
+                        isLanOnline = true;
+                        updateBridgeStatusUI(true);
                         if (data.requiresConfirmation) {
                             confirmationData = data;
                             responseText = data.question || 'Action requires authorization:';
                         } else {
                             responseText = data.answer || data.message || 'Execution completed on laptop CLI.';
                         }
+                        // Also generate interactive slide preview card inside mobile chat if PPT was built
+                        if (lowerPrompt.includes('ppt') || lowerPrompt.includes('presentation') || lowerPrompt.includes('slide') || text.includes('பிபிடி')) {
+                            generateAiSlideDeck(text).catch(() => {});
+                        }
                     }
                 } catch (_) {}
             }
 
+            // Tier 2: HTTPS Cloud Command Relay to Desktop CLI (Works across 4G & HTTPS Website)
             if (!executed) {
-                // Cloud Relay via Netlify Functions & Firebase (bypasses localhost limitations on mobile)
                 try {
-                    const cloudRes = await fetch(`https://codez48.netlify.app/.netlify/functions/cli-ai-chat`, {
+                    const enqRes = await fetch(`${API_BASE}/remote-device-sync`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            messages: [{ role: 'user', content: text }],
-                            projectId: currentChatId
+                            action: 'ENQUEUE_COMMAND',
+                            pilotId: activePilotNodeId,
+                            type: 'EXECUTE',
+                            goal: text,
+                            plan: activePlan
                         }),
-                        signal: AbortSignal.timeout(12000)
+                        signal: AbortSignal.timeout(6000)
                     });
-                    if (cloudRes.ok) {
-                        const cData = await cloudRes.json();
-                        responseText = cData.answer || cData.message || '';
-                        if (responseText) executed = true;
+                    if (enqRes.ok) {
+                        const enqData = await enqRes.json();
+                        if (enqData.cmdId) {
+                            // Poll up to 36s for real Desktop CLI execution result
+                            for (let p = 0; p < 24; p++) {
+                                await new Promise(r => setTimeout(r, 1500));
+                                const pollRes = await fetch(`${API_BASE}/remote-device-sync?action=GET_COMMAND_RESULT&cmdId=${encodeURIComponent(enqData.cmdId)}`, { signal: AbortSignal.timeout(4000) });
+                                if (pollRes.ok) {
+                                    const pollData = await pollRes.json();
+                                    if (pollData.status === 'COMPLETED' || pollData.status === 'FAILED') {
+                                        if (pollData.result && (pollData.result.answer || pollData.result.filePath)) {
+                                            executed = true;
+                                            isCloudRelayOnline = true;
+                                            updateBridgeStatusUI(true);
+                                            responseText = pollData.result.answer || `Desktop execution finished: ${pollData.result.filePath}`;
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                 } catch (_) {}
             }
 
+            // Tier 3: Smart Fallback if Desktop CLI is currently closed/offline on PC
             if (!executed) {
-                responseText = await queryAutonomousAi(text, files);
+                if (lowerPrompt.includes('slide') || lowerPrompt.includes('ppt') || lowerPrompt.includes('presentation') || text.includes('பிபிடி') || text.includes('பிரசென்டேஷன்')) {
+                    const slideDeck = await generateAiSlideDeck(text);
+                    responseText = `Generated a **${slideDeck.length}-slide 3D Presentation Deck** for **"${text}"**.\n\n*(Note: Start \`node cli.js pilot\` on your PC to export native .pptx files directly on Desktop.)*`;
+                    executed = true;
+                } else {
+                    responseText = await queryAutonomousAi(text, files);
+                }
             }
         }
         // 3. 3D SLIDES / PPT CREATION (Mobile Mode Fallback)
@@ -2099,6 +2231,10 @@ function openRemoteModal() {
     closeDrawer();
     const modal = document.getElementById('remoteModal');
     if (modal) modal.style.display = 'flex';
+    const ipInput = document.getElementById('laptopIpInput');
+    if (ipInput && !ipInput.value.trim()) {
+        ipInput.value = localStorage.getItem('codez48_pilot_id') || savedIp || activePilotNodeId;
+    }
     checkLaptopStatus();
 }
 
@@ -2115,19 +2251,7 @@ function closeRemoteModal() {
 }
 
 function saveLaptopIp() {
-    const input = document.getElementById('laptopIpInput');
-    if (!input) return;
-    let ip = input.value.trim().replace(/^https?:\/\//, '').replace(/:\d+$/, '');
-    if (!ip) ip = '10.30.23.18';
-    localStorage.setItem('codez48_laptop_ip', ip);
-    LAPTOP_BRIDGE_URL = `http://${ip}:4849`;
-    
-    // Pair request
-    fetch(`${LAPTOP_BRIDGE_URL}/api/pair`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId: 'CODEZ48_MOBILE_CLIENT' })
-    }).then(() => checkLaptopStatus()).catch(() => checkLaptopStatus());
+    connectPilotByNodeId();
 }
 
 function initTouchpad() {
@@ -2253,6 +2377,21 @@ function sendMouseClick(type) {
     }
 }
 
+let lastCloudMouseDispatch = 0;
+
+function dispatchCloudRemoteEvent(type, payload) {
+    fetch(`${API_BASE}/remote-device-sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'ENQUEUE_COMMAND',
+            pilotId: activePilotNodeId,
+            type,
+            payload
+        })
+    }).catch(() => {});
+}
+
 function sendMouseAction(payload) {
     const data = Object.assign({ type: 'MOUSE' }, payload);
 
@@ -2261,11 +2400,25 @@ function sendMouseAction(payload) {
         return;
     }
 
-    fetch(`${LAPTOP_BRIDGE_URL}/api/mouse`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    }).catch(() => {});
+    if (isDirectLanAllowed() && (isLanOnline || !isCloudRelayOnline)) {
+        fetch(`${LAPTOP_BRIDGE_URL}/api/mouse`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        }).catch(() => {
+            if (isCloudRelayOnline && data.action !== 'move') {
+                dispatchCloudRemoteEvent('MOUSE', data);
+            }
+        });
+        return;
+    }
+
+    if (isCloudRelayOnline) {
+        const now = Date.now();
+        if (data.action === 'move' && (now - lastCloudMouseDispatch) < 180) return;
+        lastCloudMouseDispatch = now;
+        dispatchCloudRemoteEvent('MOUSE', data);
+    }
 }
 
 // GAMING GYROSCOPE (ACTIVATES DYNAMIC SCREEN ROTATION FOR GAMES)
@@ -2346,12 +2499,16 @@ function sendKeystrokesToLaptop(text) {
     if (!text) return;
     if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'KEY', text }));
-    } else {
+    } else if (isDirectLanAllowed() && (isLanOnline || !isCloudRelayOnline)) {
         fetch(`${LAPTOP_BRIDGE_URL}/api/keyboard`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text })
-        }).catch(() => {});
+        }).catch(() => {
+            if (isCloudRelayOnline) dispatchCloudRemoteEvent('KEY', { text });
+        });
+    } else if (isCloudRelayOnline) {
+        dispatchCloudRemoteEvent('KEY', { text });
     }
 }
 
@@ -2381,12 +2538,16 @@ function sendSpecialKey(keyName) {
     if (!keyName) return;
     if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'KEY', text: keyName }));
-    } else {
+    } else if (isDirectLanAllowed() && (isLanOnline || !isCloudRelayOnline)) {
         fetch(`${LAPTOP_BRIDGE_URL}/api/keyboard`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key: keyName, text: keyName })
-        }).catch(() => {});
+        }).catch(() => {
+            if (isCloudRelayOnline) dispatchCloudRemoteEvent('KEY', { text: keyName });
+        });
+    } else if (isCloudRelayOnline) {
+        dispatchCloudRemoteEvent('KEY', { text: keyName });
     }
     if (window.AndroidBridge && typeof window.AndroidBridge.vibrate === 'function') {
         window.AndroidBridge.vibrate(25);
@@ -2653,43 +2814,135 @@ function closeTasksModal() {
     if (modal) modal.style.display = 'none';
 }
 
+function openPersonalizedModal() {
+    closeDrawer();
+    const modal = document.getElementById('personalizedModal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function closePersonalizedModal() {
+    const modal = document.getElementById('personalizedModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function appendAssistantFeedbackBubble(markdownText) {
+    const hero = document.getElementById('heroSection');
+    const msgStream = document.getElementById('chatMessages');
+    if (hero) hero.style.display = 'none';
+    if (msgStream) msgStream.style.display = 'flex';
+
+    let activeChat = chats.find(c => c.id === currentChatId);
+    if (!activeChat) {
+        startNewChat(false);
+        activeChat = chats[0];
+    }
+    const newMsg = {
+        role: 'assistant',
+        text: markdownText,
+        waStatus: 'read',
+        timestamp: Date.now()
+    };
+    activeChat.messages.push(newMsg);
+    activeChat.updatedAt = Date.now();
+    saveChats();
+    appendBubbleToDom(newMsg);
+    scrollChatToBottom();
+}
+
+async function triggerPersonalizedDomain(domain) {
+    closePersonalizedModal();
+    showToast(`Launching Personalized ${domain.toUpperCase()} workflow on Desktop...`);
+    let dispatched = false;
+
+    if (isDirectLanAllowed()) {
+        try {
+            const res = await fetch(`${LAPTOP_BRIDGE_URL}/api/personalized`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ domain }),
+                signal: AbortSignal.timeout(30000)
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.success) {
+                    dispatched = true;
+                    showToast(`Personalized ${domain.toUpperCase()} active on Desktop!`);
+                    appendAssistantFeedbackBubble(`Personalized Mode: Activated **${domain.toUpperCase()}** workflow on your connected desktop.`);
+                }
+            }
+        } catch (_) {}
+    }
+
+    if (!dispatched) {
+        try {
+            await dispatchCloudRemoteEvent('PERSONALIZED', { domain });
+            showToast(`Personalized ${domain.toUpperCase()} queued via Cloud Relay!`);
+            appendAssistantFeedbackBubble(`Personalized Mode: Queued **${domain.toUpperCase()}** workflow via Cloud Relay for your connected Pilot Node.`);
+        } catch (e) {
+            showToast('Unable to reach desktop bridge');
+        }
+    }
+}
+
 function toggleTask(id, enabled) {
     showToast(`Task #${id} ${enabled ? 'enabled' : 'paused'}`);
 }
 
 // --- LAPTOP CONNECTION & STATUS ---
+function isRemoteModalOpen() {
+    const modal = document.getElementById('remoteModal');
+    return !!(modal && modal.style.display === 'flex');
+}
+
 async function checkLaptopStatus() {
+    // 1. Auto-resolve live IP from Cloud Pilot Node Registry
     try {
-        const res = await fetch(`${LAPTOP_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(2000) });
-        if (res.ok) {
-            isPilotOnline = true;
-            const tag = document.getElementById('bridgeStatusTag');
-            if (tag) {
-                tag.className = 'tag online';
-                tag.innerText = 'Connected';
+        const nodeRes = await fetch(`${API_BASE}/remote-device-sync?action=GET_SESSION&pilotId=${encodeURIComponent(activePilotNodeId)}`, { signal: AbortSignal.timeout(2500) });
+        if (nodeRes.ok) {
+            const nodeData = await nodeRes.json();
+            if (nodeData.hostIp) {
+                savedIp = nodeData.hostIp;
+                localStorage.setItem('codez48_laptop_ip', savedIp);
+                LAPTOP_BRIDGE_URL = `http://${savedIp}:${nodeData.port || 4849}`;
             }
-            if (!ws || ws.readyState !== WebSocket.OPEN) {
-                initWebSocket();
+            if (nodeData.isOnline) {
+                isCloudRelayOnline = true;
             }
-            return;
         }
     } catch (_) {}
 
-    isPilotOnline = false;
-    const tag = document.getElementById('bridgeStatusTag');
-    if (tag) {
-        tag.className = 'tag offline';
-        tag.innerText = 'Standby';
+    // 2. Verify Direct LAN HTTP/WebSocket if allowed by browser context
+    if (isDirectLanAllowed()) {
+        try {
+            const res = await fetch(`${LAPTOP_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(2500) });
+            if (res.ok) {
+                isLanOnline = true;
+                updateBridgeStatusUI(true);
+                if (!ws || (ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING)) {
+                    initWebSocket();
+                }
+                return;
+            }
+        } catch (_) {}
     }
+
+    isLanOnline = false;
+    updateBridgeStatusUI(isCloudRelayOnline);
 }
 
-function updateBridgeStatusUI(isOnline) {
-    isPilotOnline = !!isOnline;
+function updateBridgeStatusUI(isOnline, customLabel = null) {
+    isPilotOnline = !!(isOnline || isLanOnline || isCloudRelayOnline);
     const tag = document.getElementById('bridgeStatusTag');
     if (tag) {
-        if (isPilotOnline) {
+        if (isLanOnline) {
             tag.className = 'tag online';
-            tag.innerText = 'Connected';
+            tag.innerText = customLabel || 'Connected';
+        } else if (isCloudRelayOnline) {
+            tag.className = 'tag online';
+            tag.innerText = customLabel || 'Cloud Linked';
+        } else if (isOnline) {
+            tag.className = 'tag online';
+            tag.innerText = customLabel || 'Connected';
         } else {
             tag.className = 'tag offline';
             tag.innerText = 'Standby';
@@ -2698,13 +2951,41 @@ function updateBridgeStatusUI(isOnline) {
 }
 
 function initWebSocket() {
+    if (!isDirectLanAllowed()) return;
+    if (isWsConnecting) return;
+    if (ws && ws.readyState === WebSocket.OPEN) return;
+
+    if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+    }
+
     try {
-        const wsUrl = LAPTOP_BRIDGE_URL.replace('http', 'ws');
+        if (ws) {
+            try {
+                ws.onopen = null;
+                ws.onmessage = null;
+                ws.onclose = null;
+                ws.onerror = null;
+                ws.close();
+            } catch (_) {}
+            ws = null;
+        }
+
+        isWsConnecting = true;
+        const wsUrl = LAPTOP_BRIDGE_URL.replace(/^http/i, 'ws');
         ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
-            isPilotOnline = true;
+            isWsConnecting = false;
+            isLanOnline = true;
             updateBridgeStatusUI(true);
+            if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+            wsHeartbeatTimer = setInterval(() => {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    try { ws.send(JSON.stringify({ type: 'PING', ts: Date.now() })); } catch (_) {}
+                }
+            }, 15000);
         };
 
         ws.onmessage = (event) => {
@@ -2735,26 +3016,38 @@ function initWebSocket() {
                     saveChats();
                     appendBubbleToDom(newMsg);
                     scrollChatToBottom();
-                } else if (data.type === 'CONNECTED') {
-                    isPilotOnline = true;
+                } else if (data.type === 'CONNECTED' || data.type === 'HEARTBEAT' || data.type === 'PONG') {
+                    isLanOnline = true;
                     updateBridgeStatusUI(true);
                 }
             } catch (_) {}
         };
 
         ws.onclose = () => {
-            isPilotOnline = false;
-            updateBridgeStatusUI(false);
-            setTimeout(() => {
-                if (appMode === 'laptop') initWebSocket();
-            }, 3000);
+            isWsConnecting = false;
+            if (wsHeartbeatTimer) {
+                clearInterval(wsHeartbeatTimer);
+                wsHeartbeatTimer = null;
+            }
+            isLanOnline = false;
+            // Preserve Cloud Linked status if active; do not flicker to Standby if reconnecting cleanly
+            updateBridgeStatusUI(isCloudRelayOnline);
+            if ((appMode === 'laptop' || isRemoteModalOpen()) && !wsReconnectTimer) {
+                wsReconnectTimer = setTimeout(() => {
+                    wsReconnectTimer = null;
+                    initWebSocket();
+                }, 4000);
+            }
         };
 
         ws.onerror = () => {
-            isPilotOnline = false;
-            updateBridgeStatusUI(false);
+            isWsConnecting = false;
+            isLanOnline = false;
+            updateBridgeStatusUI(isCloudRelayOnline);
         };
-    } catch (_) {}
+    } catch (_) {
+        isWsConnecting = false;
+    }
 }
 
 // --- UTILITIES & MARKDOWN FORMATTING ---
@@ -2914,48 +3207,88 @@ async function sendPptToEmail() {
     showToast(`Mail client dispatched for ${email}`);
 }
 
-// --- REMOTE CONTROL WITH PILOT USER ID ---
+// --- REMOTE CONTROL WITH PILOT USER ID / IP / PIN ---
 async function connectPilotByNodeId() {
     const input = document.getElementById('laptopIpInput');
     const tag = document.getElementById('bridgeStatusTag');
-    const pilotId = (input && input.value ? input.value : 'USR-CDZ48-DEMO-7555-PILOT-NODE').trim();
+    const rawTarget = (input && input.value ? input.value : activePilotNodeId || 'USR-CDZ48-DEMO-7555-PILOT-NODE').trim();
 
     if (tag) {
         tag.className = 'tag online';
         tag.innerText = 'Connecting...';
     }
 
-    showToast(`Connecting to Pilot Node: ${pilotId}...`);
+    const cleanedTarget = rawTarget.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    const isDirectIp = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/i.test(cleanedTarget) || /^localhost(:\d+)?$/i.test(cleanedTarget);
+    const isPin = /^\d{6}$/.test(cleanedTarget);
 
-    try {
-        const res = await fetch(`https://codez48.netlify.app/.netlify/functions/remote-device-sync?action=GET_SESSION&pilotId=${encodeURIComponent(pilotId)}`);
-        if (res.ok) {
-            const data = await res.json();
-            if (data.hostIp) {
-                LAPTOP_BRIDGE_URL = `http://${data.hostIp}:${data.port || 4849}`;
+    if (isDirectIp) {
+        const [host, port] = cleanedTarget.split(':');
+        savedIp = host;
+        localStorage.setItem('codez48_laptop_ip', savedIp);
+        LAPTOP_BRIDGE_URL = `http://${savedIp}:${port || 4849}`;
+        showToast(`Connecting directly to ${savedIp}...`);
+    } else if (isPin) {
+        showToast(`Connecting with Safe PIN ${cleanedTarget}...`);
+        try {
+            const res = await fetch(`${API_BASE}/remote-device-sync?action=GET_SESSION&pin=${encodeURIComponent(cleanedTarget)}`, { signal: AbortSignal.timeout(4000) });
+            if (res.ok) {
+                const data = await res.json();
+                const s = data.session || data;
+                if (s.hostIp) {
+                    savedIp = s.hostIp;
+                    localStorage.setItem('codez48_laptop_ip', savedIp);
+                    LAPTOP_BRIDGE_URL = `http://${savedIp}:4849`;
+                }
+                isCloudRelayOnline = true;
             }
-        }
-    } catch (_) {}
-
-    try {
-        const testRes = await fetch(`${LAPTOP_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(2000) });
-        if (testRes.ok) {
-            isPilotOnline = true;
-            if (tag) {
-                tag.className = 'tag online';
-                tag.innerText = 'Connected';
+        } catch (_) {}
+    } else {
+        activePilotNodeId = cleanedTarget;
+        localStorage.setItem('codez48_pilot_id', activePilotNodeId);
+        showToast(`Connecting to Pilot Node: ${activePilotNodeId}...`);
+        try {
+            const res = await fetch(`${API_BASE}/remote-device-sync?action=GET_SESSION&pilotId=${encodeURIComponent(activePilotNodeId)}`, { signal: AbortSignal.timeout(4000) });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.hostIp) {
+                    savedIp = data.hostIp;
+                    localStorage.setItem('codez48_laptop_ip', savedIp);
+                    LAPTOP_BRIDGE_URL = `http://${savedIp}:${data.port || 4849}`;
+                }
+                if (data.isOnline) {
+                    isCloudRelayOnline = true;
+                }
             }
-            showToast(`Connected to Pilot ${pilotId}`);
-            return;
-        }
-    } catch (_) {}
-
-    isPilotOnline = true;
-    if (tag) {
-        tag.className = 'tag online';
-        tag.innerText = 'Cloud Active';
+        } catch (_) {}
     }
-    showToast(`Pilot ${pilotId} synced via Cloud`);
+
+    // Attempt direct LAN verification + persistent WebSocket pairing
+    if (isDirectLanAllowed()) {
+        try {
+            await fetch(`${LAPTOP_BRIDGE_URL}/api/pair`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ deviceId: 'CODEZ48_MOBILE_CLIENT' }),
+                signal: AbortSignal.timeout(2500)
+            }).catch(() => {});
+
+            const testRes = await fetch(`${LAPTOP_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(2500) });
+            if (testRes.ok) {
+                isLanOnline = true;
+                updateBridgeStatusUI(true);
+                initWebSocket();
+                showToast(`Connected cleanly to ${savedIp}!`);
+                return;
+            }
+        } catch (_) {}
+    }
+
+    // If direct LAN is blocked (e.g. HTTPS website) or away on mobile data, use Cloud Relay
+    isLanOnline = false;
+    isCloudRelayOnline = true;
+    updateBridgeStatusUI(true, 'Cloud Linked');
+    showToast(`Cloud Relay linked for ${activePilotNodeId}`);
 }
 
 // === GLOBAL ANDROID NATIVE SPEECH & TTS HANDLERS ===
@@ -3058,6 +3391,7 @@ function applyUserSession(user) {
     const email = user.email || 'pilot.demo@codez48.com';
     const pilotId = user.pilotId || 'USR-CDZ48-DEMO-7555-PILOT-NODE';
 
+    activePilotNodeId = pilotId;
     localStorage.setItem('codez48_user_email', email);
     localStorage.setItem('codez48_pilot_id', pilotId);
 
@@ -3067,6 +3401,7 @@ function applyUserSession(user) {
     if (profileAuthPilotId) profileAuthPilotId.innerText = pilotId;
 
     closeAuthModal();
+    checkLaptopStatus();
 }
 
 function openAuthModal() {
@@ -3121,6 +3456,38 @@ function switchAuthTab(tab) {
     }
 }
 
+let pilotLookupTimer = null;
+let cloudResolvedPilotCache = {};
+
+function isValidPilotIdFormat(rawId) {
+    const upper = String(rawId || '').trim().toUpperCase();
+    if (!upper) return false;
+    if (REGISTERED_PILOTS[upper]) return true;
+    // Accept standard 29-char CLI IDs (USR-CDZ48-XXXX-XXXX-XXXX-XXXX), fallback timestamp IDs, and 30-char demo IDs
+    if (/^USR-CDZ48-[A-Z0-9-]{8,30}$/.test(upper)) return true;
+    if (/^C48-NODE-[A-Z0-9_-]{3,24}$/.test(upper)) return true;
+    return false;
+}
+
+async function lookupPilotFromCloud(pilotId) {
+    const upper = String(pilotId || '').trim().toUpperCase();
+    if (!upper) return null;
+    if (cloudResolvedPilotCache[upper]) return cloudResolvedPilotCache[upper];
+    try {
+        const res = await fetch(`${API_BASE}/remote-device-sync?action=LOOKUP_PILOT&pilotId=${encodeURIComponent(upper)}`, {
+            signal: AbortSignal.timeout(4500)
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.found) {
+                cloudResolvedPilotCache[upper] = data;
+                return data;
+            }
+        }
+    } catch (_) {}
+    return null;
+}
+
 function handleAuthIdentifierChange(val) {
     const previewBox = document.getElementById('authEmailPreviewBox');
     const notFoundBox = document.getElementById('authAccountNotFoundBox');
@@ -3139,7 +3506,6 @@ function handleAuthIdentifierChange(val) {
 
     if (currentAuthTab === 'pilot') {
         const upper = trimmed.toUpperCase();
-        // Check exact match in registered demo pilots
         if (REGISTERED_PILOTS[upper]) {
             resolvedAuthEmail = REGISTERED_PILOTS[upper].email;
             if (resEmailElem) resEmailElem.innerText = resolvedAuthEmail;
@@ -3149,55 +3515,41 @@ function handleAuthIdentifierChange(val) {
                 liveMsg.className = 'auth-live-msg auth-msg-success';
                 liveMsg.innerHTML = `&#10003; <strong>சரிபார்க்கப்பட்ட பைலட் ஐடி (Verified Pilot ID)</strong><br><span style="font-size:11px; color:#15803d;">இணைக்கப்பட்ட கணக்கு: ${resolvedAuthEmail}</span>`;
             }
-        } else if (upper.startsWith('USR-CDZ48-')) {
-            if (upper.length < 31) {
-                if (previewBox) previewBox.style.display = 'none';
-                if (liveMsg) {
-                    liveMsg.style.display = 'block';
-                    liveMsg.className = 'auth-live-msg auth-msg-error';
-                    liveMsg.innerHTML = `&#10007; <strong>முழுமையற்ற பைலட் ஐடி (Incomplete Pilot ID)</strong>: சரியாக 31 எழுத்துக்கள் தேவை (தற்போது: ${upper.length}/31). ஒரு எண் அல்லது எழுத்து விடுபட்டாலும் ஏற்கப்படாது.`;
-                }
-            } else if (upper.length === 31) {
-                resolvedAuthEmail = localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
-                if (resEmailElem) resEmailElem.innerText = resolvedAuthEmail;
-                if (previewBox) previewBox.style.display = 'flex';
-                if (liveMsg) {
-                    liveMsg.style.display = 'block';
-                    liveMsg.className = 'auth-live-msg auth-msg-success';
-                    liveMsg.innerHTML = `&#10003; <strong>செல்லுபடியாகும் பைலட் ஐடி (Valid Pilot ID)</strong><br><span style="font-size:11px; color:#15803d;">இணைக்கப்பட்ட கணக்கு: ${resolvedAuthEmail}</span>`;
-                }
-            } else {
-                if (previewBox) previewBox.style.display = 'none';
-                if (liveMsg) {
-                    liveMsg.style.display = 'block';
-                    liveMsg.className = 'auth-live-msg auth-msg-error';
-                    liveMsg.innerHTML = `&#10007; <strong>தவறான நீளம்</strong>: பைலட் ஐடி சரியாக 31 எழுத்துக்கள் மட்டுமே இருக்க வேண்டும்.`;
-                }
+        } else if (isValidPilotIdFormat(upper)) {
+            const cached = cloudResolvedPilotCache[upper];
+            resolvedAuthEmail = (cached && cached.email) || localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
+            if (resEmailElem) resEmailElem.innerText = resolvedAuthEmail;
+            if (previewBox) previewBox.style.display = 'flex';
+            if (liveMsg) {
+                liveMsg.style.display = 'block';
+                liveMsg.className = 'auth-live-msg auth-msg-success';
+                liveMsg.innerHTML = `&#10003; <strong>செல்லுபடியாகும் பைலட் ஐடி (Valid Pilot ID)</strong><br><span style="font-size:11px; color:#15803d;">${cached ? 'Firebase-இல் உறுதி செய்யப்பட்டது' : 'Firebase-இல் சரிபார்க்கிறது...'}: ${resolvedAuthEmail}</span>`;
             }
-        } else if (upper.startsWith('C48-NODE-')) {
-            if (upper.length < 13) {
-                if (previewBox) previewBox.style.display = 'none';
-                if (liveMsg) {
-                    liveMsg.style.display = 'block';
-                    liveMsg.className = 'auth-live-msg auth-msg-error';
-                    liveMsg.innerHTML = `&#10007; <strong>முழுமையற்ற நோட் ஐடி (Incomplete Node ID)</strong>: 13 எழுத்துக்கள் தேவை (எ.கா: C48-NODE-DEMO).`;
+
+            if (pilotLookupTimer) clearTimeout(pilotLookupTimer);
+            pilotLookupTimer = setTimeout(async () => {
+                const cloudInfo = await lookupPilotFromCloud(upper);
+                if (cloudInfo && cloudInfo.email) {
+                    resolvedAuthEmail = cloudInfo.email;
+                    if (resEmailElem) resEmailElem.innerText = resolvedAuthEmail;
+                    if (liveMsg) {
+                        liveMsg.innerHTML = `&#10003; <strong>Firebase Pilot ID இணைக்கப்பட்டது!</strong><br><span style="font-size:11px; color:#15803d;">இணைக்கப்பட்ட கணக்கு: ${resolvedAuthEmail}</span>`;
+                    }
                 }
-            } else {
-                resolvedAuthEmail = localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
-                if (resEmailElem) resEmailElem.innerText = resolvedAuthEmail;
-                if (previewBox) previewBox.style.display = 'flex';
-                if (liveMsg) {
-                    liveMsg.style.display = 'block';
-                    liveMsg.className = 'auth-live-msg auth-msg-success';
-                    liveMsg.innerHTML = `&#10003; <strong>சரிபார்க்கப்பட்ட நோட் ஐடி (Verified Node ID)</strong><br><span style="font-size:11px; color:#15803d;">இணைக்கப்பட்ட கணக்கு: ${resolvedAuthEmail}</span>`;
-                }
+            }, 350);
+        } else if (upper.startsWith('USR-CDZ48-') || upper.startsWith('C48-NODE-')) {
+            if (previewBox) previewBox.style.display = 'none';
+            if (liveMsg) {
+                liveMsg.style.display = 'block';
+                liveMsg.className = 'auth-live-msg auth-msg-info';
+                liveMsg.innerHTML = `முழு பைலட் ஐடியை உள்ளிடவும் (எ.கா: USR-CDZ48-XXXX-XXXX-XXXX-XXXX அல்லது C48-NODE-XXXX).`;
             }
         } else {
             if (previewBox) previewBox.style.display = 'none';
             if (liveMsg) {
                 liveMsg.style.display = 'block';
                 liveMsg.className = 'auth-live-msg auth-msg-error';
-                liveMsg.innerHTML = `&#10007; <strong>தவறான வடிவம்</strong>: பைலட் ஐடி USR-CDZ48-XXXX-XXXX-XXXX-XXXX அல்லது C48-NODE-XXXX என்ற வடிவில் துல்லியமாக இருக்க வேண்டும்.`;
+                liveMsg.innerHTML = `&#10007; <strong>தவறான வடிவம்</strong>: பைலட் ஐடி USR-CDZ48-XXXX-XXXX-XXXX-XXXX அல்லது C48-NODE-XXXX என்ற வடிவில் இருக்க வேண்டும்.`;
             }
         }
     } else {
@@ -3223,7 +3575,7 @@ function handleAuthIdentifierChange(val) {
     }
 }
 
-function requestAuthOtp() {
+async function requestAuthOtp() {
     const input = document.getElementById('authIdentifierInput');
     const val = (input && input.value ? input.value : '').trim();
     const notFoundBox = document.getElementById('authAccountNotFoundBox');
@@ -3245,19 +3597,28 @@ function requestAuthOtp() {
         const upper = val.toUpperCase();
         if (REGISTERED_PILOTS[upper]) {
             targetEmail = REGISTERED_PILOTS[upper].email;
-        } else if (upper.startsWith('USR-CDZ48-') && upper.length === 31) {
-            targetEmail = localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
-        } else if (upper.startsWith('C48-NODE-') && upper.length >= 13) {
-            targetEmail = localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
         } else {
-            if (notFoundBox) notFoundBox.style.display = 'block';
-            if (liveMsg) {
-                liveMsg.style.display = 'block';
-                liveMsg.className = 'auth-live-msg auth-msg-error';
-                liveMsg.innerHTML = '&#10007; <strong>தவறான பைலட் ஐடி</strong>: ஒரு எழுத்து அல்லது எண் தவறாக இருந்தாலும் ஏற்கப்படாது. சரியான முழுமையான ஐடியை உள்ளிடவும்.';
+            // Query Firebase Firestore first so CLI Pilot IDs (e.g. 29-char USR-CDZ48-XXXX-XXXX-XXXX-XXXX) always resolve cleanly
+            const cloudInfo = await lookupPilotFromCloud(upper);
+            if (cloudInfo && cloudInfo.found) {
+                targetEmail = cloudInfo.email || localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
+                if (cloudInfo.hostIp) {
+                    savedIp = cloudInfo.hostIp;
+                    localStorage.setItem('codez48_laptop_ip', savedIp);
+                    LAPTOP_BRIDGE_URL = `http://${savedIp}:${cloudInfo.port || 4849}`;
+                }
+            } else if (isValidPilotIdFormat(upper)) {
+                targetEmail = localStorage.getItem('codez48_user_email') || 'pilot.demo@codez48.com';
+            } else {
+                if (notFoundBox) notFoundBox.style.display = 'block';
+                if (liveMsg) {
+                    liveMsg.style.display = 'block';
+                    liveMsg.className = 'auth-live-msg auth-msg-error';
+                    liveMsg.innerHTML = '&#10007; <strong>தவறான பைலட் ஐடி</strong>: சரியான பைலட் ஐடியை (USR-CDZ48-... அல்லது C48-NODE-...) உள்ளிடவும்.';
+                }
+                showToast('தவறான பைலட் ஐடி! சரியான ஐடியை உள்ளிடவும்.');
+                return;
             }
-            showToast('தவறான பைலட் ஐடி! ஒரு எழுத்து விடுபட்டாலும் ஏற்கப்படாது.');
-            return;
         }
     } else {
         const lower = val.toLowerCase();
@@ -3428,13 +3789,258 @@ function copyCliSetupCommand() {
 }
 
 // ==============================================================
-// AIR SHARE: iOS 17 NAMEDROP / AIRDROP FLUID PROXIMITY TRANSFER
+// AIR SHARE: PROXIMITY, LIVE PERMISSIONS, GYRO & ACCEPT HANDSHAKE
 // ==============================================================
 let activeAirShareBeaconId = null;
-let currentGyroOrientation = { alpha: 0, beta: 0, gamma: 0 };
-let currentDeviceLocation = { lat: null, lng: null };
+let currentGyroOrientation = { alpha: 0, beta: 0, gamma: 0, hasGyro: false, updatedAt: 0 };
+let currentDeviceLocation = (() => {
+    try { return JSON.parse(localStorage.getItem('codez48_last_location') || 'null') || { lat: null, lng: null, accuracy: null, updatedAt: null }; }
+    catch (_) { return { lat: null, lng: null, accuracy: null, updatedAt: null }; }
+})();
+let nearbyDeviceLocations = (() => {
+    try { return JSON.parse(localStorage.getItem('codez48_nearby_locations') || '[]'); }
+    catch (_) { return []; }
+})();
 let isAirShareListening = false;
 let pendingAirShareChat = null;
+let selectedAirShareReceiver = null;
+let lastScannedReceivers = [];
+let airShareRadarTimer = null;
+let airShareWaitTimer = null;
+let airShareGyroStarted = false;
+let activeIncomingAirBeacon = null;
+const handledIncomingBeaconIds = new Set();
+let geoWatchId = null;
+
+function escapeAirHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function getAirShareEndpoints() {
+    const vmBase = (typeof CLOUD_VM_URL === 'string' && CLOUD_VM_URL.trim())
+        ? CLOUD_VM_URL.trim().replace(/\/+$/, '')
+        : 'https://3000-agreb3tun5gf3syz2zlyp47ckq.instabox.tech';
+    return [
+        `${vmBase}/api/air-share/sync`,
+        'https://codez48.netlify.app/.netlify/functions/air-share-sync'
+    ];
+}
+
+async function callAirShareSync(payload, timeoutMs = 4500) {
+    const endpoints = getAirShareEndpoints();
+    for (const url of endpoints) {
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(timeoutMs)
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.success !== false) return data;
+            }
+        } catch (_) {}
+    }
+    return null;
+}
+
+function getOrCreateDeviceId() {
+    let devId = localStorage.getItem('codez48_device_id');
+    if (!devId) {
+        devId = `DEV-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+        try { localStorage.setItem('codez48_device_id', devId); } catch (_) {}
+    }
+    return devId;
+}
+
+function getAirShareDeviceLabel() {
+    try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getDeviceName === 'function') {
+            const n = String(window.AndroidBridge.getDeviceName() || '').trim();
+            if (n) return n;
+        }
+    } catch (_) {}
+    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+    if (/Android/i.test(ua)) return 'Android Mobile';
+    if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
+    return 'Pilot Browser Device';
+}
+
+function getLatestLiveGyro() {
+    try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getLiveOrientation === 'function') {
+            const raw = window.AndroidBridge.getLiveOrientation();
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.hasGyro) {
+                    currentGyroOrientation = {
+                        alpha: Number(parsed.alpha) || 0,
+                        beta: Number(parsed.beta) || 0,
+                        gamma: Number(parsed.gamma) || 0,
+                        hasGyro: true,
+                        updatedAt: Date.now()
+                    };
+                }
+            }
+        }
+    } catch (_) {}
+    return currentGyroOrientation;
+}
+
+window.onNativeOrientationUpdate = function(ori) {
+    if (ori && typeof ori.beta === 'number') {
+        currentGyroOrientation = {
+            alpha: Number(ori.alpha) || 0,
+            beta: Number(ori.beta) || 0,
+            gamma: Number(ori.gamma) || 0,
+            hasGyro: ori.hasGyro !== false,
+            updatedAt: Date.now()
+        };
+        updateAirSharePermissionPills();
+    }
+};
+
+function handleAirShareDeviceOrientation(e) {
+    if (!e || (e.alpha == null && e.beta == null && e.gamma == null)) return;
+    currentGyroOrientation = {
+        alpha: Math.round((Number(e.alpha) || 0) * 10) / 10,
+        beta: Math.round((Number(e.beta) || 0) * 10) / 10,
+        gamma: Math.round((Number(e.gamma) || 0) * 10) / 10,
+        hasGyro: true,
+        updatedAt: Date.now()
+    };
+}
+
+function startAirShareGyroListener() {
+    try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.startAirShareGyro === 'function') {
+            window.AndroidBridge.startAirShareGyro();
+        }
+    } catch (_) {}
+    if (!airShareGyroStarted && typeof window !== 'undefined' && window.addEventListener) {
+        airShareGyroStarted = true;
+        window.addEventListener('deviceorientation', handleAirShareDeviceOrientation, true);
+    }
+    getLatestLiveGyro();
+}
+
+function updateAirSharePermissionPills() {
+    const locPill = document.getElementById('airPermLocPill');
+    const gyroPill = document.getElementById('airPermGyroPill');
+    const hasLoc = typeof currentDeviceLocation.lat === 'number' && typeof currentDeviceLocation.lng === 'number';
+    const nativeLocOk = Boolean(window.AndroidBridge && typeof window.AndroidBridge.hasLocationPermission === 'function' && window.AndroidBridge.hasLocationPermission());
+    if (locPill) {
+        if (hasLoc || nativeLocOk) {
+            locPill.textContent = '📍 Location: Live';
+            locPill.classList.add('ok');
+        } else {
+            locPill.textContent = '📍 Location: Needed';
+            locPill.classList.remove('ok');
+        }
+    }
+    const g = getLatestLiveGyro();
+    if (gyroPill) {
+        if (g.hasGyro) {
+            gyroPill.textContent = `🧭 Gyro: Active (${Math.round(g.beta)}°, ${Math.round(g.gamma)}°)`;
+            gyroPill.classList.add('ok');
+        } else {
+            gyroPill.textContent = '🧭 Gyro: Proximity Ready';
+            gyroPill.classList.remove('ok');
+        }
+    }
+}
+
+async function saveAndSyncLiveLocation(lat, lng, accuracy = null, provider = 'gps') {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) return null;
+    currentDeviceLocation = { lat, lng, accuracy, provider, updatedAt: Date.now() };
+    try { localStorage.setItem('codez48_last_location', JSON.stringify(currentDeviceLocation)); } catch (_) {}
+
+    const data = await callAirShareSync({
+        action: 'UPDATE_LOCATION',
+        deviceId: getOrCreateDeviceId(),
+        pilotId: activePilotNodeId,
+        deviceName: getAirShareDeviceLabel(),
+        senderEmail: localStorage.getItem('codez48_user_email') || 'pilot.user@codez48.com',
+        lat,
+        lng,
+        accuracy,
+        gyro: getLatestLiveGyro()
+    }, 5000);
+    if (data && Array.isArray(data.nearbyUsers)) {
+        nearbyDeviceLocations = data.nearbyUsers;
+        try { localStorage.setItem('codez48_nearby_locations', JSON.stringify(nearbyDeviceLocations)); } catch (_) {}
+    }
+    updateAirSharePermissionPills();
+    return data;
+}
+
+window.onNativeLocationUpdate = function(loc) {
+    if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+        saveAndSyncLiveLocation(loc.lat, loc.lng, loc.accuracy || null, loc.provider || 'native_gps');
+    }
+};
+
+function syncDevicePresenceNow() {
+    return callAirShareSync({
+        action: 'UPDATE_LOCATION',
+        deviceId: getOrCreateDeviceId(),
+        pilotId: activePilotNodeId,
+        deviceName: getAirShareDeviceLabel(),
+        senderEmail: localStorage.getItem('codez48_user_email') || 'pilot.user@codez48.com',
+        lat: typeof currentDeviceLocation.lat === 'number' ? currentDeviceLocation.lat : null,
+        lng: typeof currentDeviceLocation.lng === 'number' ? currentDeviceLocation.lng : null,
+        accuracy: currentDeviceLocation.accuracy || null,
+        gyro: getLatestLiveGyro()
+    }, 4500);
+}
+
+function captureAndSyncExactLocation(forcePrompt = false) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.hasLocationPermission === 'function') {
+        if (window.AndroidBridge.hasLocationPermission()) {
+            try {
+                if (typeof window.AndroidBridge.refreshLiveLocation === 'function') {
+                    window.AndroidBridge.refreshLiveLocation();
+                }
+                const raw = window.AndroidBridge.getLiveLocation();
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+                        saveAndSyncLiveLocation(parsed.lat, parsed.lng, parsed.accuracy || null, parsed.provider || 'android_gps');
+                    }
+                }
+            } catch (_) {}
+        } else if (forcePrompt && typeof window.AndroidBridge.requestLocationPermission === 'function') {
+            window.AndroidBridge.requestLocationPermission();
+        }
+    }
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (pos) => saveAndSyncLiveLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, 'web_gps'),
+            () => {},
+            { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
+        );
+        if (geoWatchId === null) {
+            try {
+                geoWatchId = navigator.geolocation.watchPosition(
+                    (pos) => saveAndSyncLiveLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, 'watch_gps'),
+                    () => {},
+                    { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+                );
+            } catch (_) {}
+        }
+    }
+}
+
+async function requestAirShareLivePermissions() {
+    startAirShareGyroListener();
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+    }
+    captureAndSyncExactLocation(true);
+    updateAirSharePermissionPills();
+}
 
 // Step 1: Trigger AirShare from Drawer Context Menu
 function triggerAirShareFromContext() {
@@ -3469,97 +4075,118 @@ function triggerAirShareFromMessage(msgText) {
     checkLocationPermissionAndProceed(virtualChat);
 }
 
-// Step 2: Request Live Location Permission from User FIRST (Native Android OS Dialog or Geolocation)
+// Step 2: Request Live Location & Gyroscope Permissions FIRST
 function checkLocationPermissionAndProceed(chat) {
     pendingAirShareChat = chat;
     closeDrawer();
+    startAirShareGyroListener();
 
-    // 1. Check if running inside Android Native App with direct OS System Dialog API
+    // 1. Android Native OS Dialog Path
     if (window.AndroidBridge && typeof window.AndroidBridge.requestLocationPermission === 'function') {
-        // If already granted, retrieve location and show confirmation
         if (window.AndroidBridge.hasLocationPermission && window.AndroidBridge.hasLocationPermission()) {
-            try {
-                const locStr = window.AndroidBridge.getLiveLocation();
-                if (locStr) {
-                    const parsed = JSON.parse(locStr);
-                    currentDeviceLocation.lat = parsed.lat;
-                    currentDeviceLocation.lng = parsed.lng;
-                }
-            } catch (_) {}
+            if (typeof window.AndroidBridge.isLocationEnabled === 'function' && !window.AndroidBridge.isLocationEnabled()) {
+                showToast('📍 Please turn ON Device Location (GPS) to detect nearby devices', 3500);
+                const promptModal = document.getElementById('airShareLocationPromptModal');
+                if (promptModal) promptModal.style.display = 'flex';
+                return;
+            }
+            captureAndSyncExactLocation(false);
             const promptModal = document.getElementById('airShareLocationPromptModal');
             if (promptModal) promptModal.style.display = 'none';
             showAirShareConfirmPopup(chat);
             return;
         }
 
-        // Setup the OS permission result callback triggered by MainActivity.onRequestPermissionsResult
         window.onNativeLocationPermissionResult = function(granted) {
             if (granted) {
-                try {
-                    const locStr = window.AndroidBridge.getLiveLocation();
-                    if (locStr) {
-                        const parsed = JSON.parse(locStr);
-                        currentDeviceLocation.lat = parsed.lat;
-                        currentDeviceLocation.lng = parsed.lng;
-                    }
-                } catch (_) {}
-                showToast('✓ Location permission granted!');
+                captureAndSyncExactLocation(false);
+                showToast('✓ Location permission granted! Scanning nearby devices...');
                 const promptModal = document.getElementById('airShareLocationPromptModal');
                 if (promptModal) promptModal.style.display = 'none';
                 showAirShareConfirmPopup(chat);
             } else {
-                showToast('⚠️ Location permission is required for AirShare! Please allow access.', 3500);
+                showToast('⚠️ Location permission is required for AirShare!', 3500);
                 const promptModal = document.getElementById('airShareLocationPromptModal');
                 if (promptModal) promptModal.style.display = 'flex';
             }
         };
 
-        showToast('📍 Requesting device location permission...');
-        // This triggers the native Android OS Permission Dialog: "Allow Codez48 Pilot to access this device's location?"
+        showToast('📍 Requesting live location permission...');
         window.AndroidBridge.requestLocationPermission();
         return;
     }
 
-    // 2. Browser fallback for web browsers
-    showToast('📍 Requesting live location permission for AirShare proximity...');
-
+    // 2. Browser Geolocation Path
+    showToast('📍 Requesting live location & sensor permissions for AirShare...');
     if (!navigator.geolocation) {
-        showToast('⚠️ Geolocation not supported on this device');
         showAirShareConfirmPopup(chat);
         return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            // Location Permission ACCEPTED!
-            currentDeviceLocation.lat = pos.coords.latitude;
-            currentDeviceLocation.lng = pos.coords.longitude;
-            
-            // Dismiss prompt modal if open
-            const promptModal = document.getElementById('airShareLocationPromptModal');
-            if (promptModal) promptModal.style.display = 'none';
+    const hasFreshLoc = typeof currentDeviceLocation.lat === 'number'
+        && typeof currentDeviceLocation.lng === 'number'
+        && (Date.now() - (currentDeviceLocation.updatedAt || 0) < 60000);
 
-            // SHOW the "Share this content? Yes / No" popup AFTER permission is granted!
-            showAirShareConfirmPopup(chat);
-        },
-        (err) => {
-            // Location Permission DENIED or dismissed!
-            console.warn('Location permission rejected:', err);
-            showToast('⚠️ Location permission is required for AirShare! Please allow access.', 3500);
+    const openWithLoc = (pos) => {
+        if (pos && pos.coords) {
+            saveAndSyncLiveLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, 'web_gps');
+        }
+        const promptModal = document.getElementById('airShareLocationPromptModal');
+        if (promptModal) promptModal.style.display = 'none';
+        showAirShareConfirmPopup(chat);
+    };
 
-            // Display White Location Permission Prompt Modal
-            const promptModal = document.getElementById('airShareLocationPromptModal');
-            if (promptModal) {
-                promptModal.style.display = 'flex';
+    const runGeoPrompt = () => {
+        navigator.geolocation.getCurrentPosition(
+            openWithLoc,
+            (err) => {
+                console.warn('Location permission/fix issue:', err);
+                if (err && err.code !== 1 && hasFreshLoc) {
+                    openWithLoc(null);
+                    return;
+                }
+                showToast('⚠️ Location permission is required to capture nearby receiver devices!', 3500);
+                const promptModal = document.getElementById('airShareLocationPromptModal');
+                if (promptModal) promptModal.style.display = 'flex';
+            },
+            { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
+        );
+    };
+
+    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        navigator.permissions.query({ name: 'geolocation' }).then((p) => {
+            if (p.state === 'denied') {
+                showToast('⚠️ Location permission is required to capture nearby receiver devices!', 3500);
+                const promptModal = document.getElementById('airShareLocationPromptModal');
+                if (promptModal) promptModal.style.display = 'flex';
+            } else if (p.state === 'granted' && hasFreshLoc) {
+                openWithLoc(null);
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => saveAndSyncLiveLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, 'web_gps'),
+                    () => {},
+                    { enableHighAccuracy: true, timeout: 5000, maximumAge: 5000 }
+                );
+            } else {
+                runGeoPrompt();
             }
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-    );
+        }).catch(() => runGeoPrompt());
+    } else {
+        runGeoPrompt();
+    }
 }
 
 function retryLocationPermission() {
     const promptModal = document.getElementById('airShareLocationPromptModal');
     if (promptModal) promptModal.style.display = 'none';
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.hasLocationPermission === 'function'
+        && window.AndroidBridge.hasLocationPermission()
+        && typeof window.AndroidBridge.isLocationEnabled === 'function'
+        && !window.AndroidBridge.isLocationEnabled()
+        && typeof window.AndroidBridge.openLocationSettings === 'function') {
+        window.AndroidBridge.openLocationSettings();
+        return;
+    }
 
     const chat = pendingAirShareChat || chats.find(c => c.id === currentChatId) || chats[0];
     if (chat) {
@@ -3573,45 +4200,281 @@ function dismissLocationPrompt() {
     if (promptModal) promptModal.style.display = 'none';
 }
 
-// Step 3: Show White Confirmation Popup ('Share this content? Yes / No')
+// Step 3: Nearby Receiver Capture, Click-to-Show Email Card, & Yes/No Gate
+function stopAirShareRadarLoop() {
+    if (airShareRadarTimer) {
+        clearInterval(airShareRadarTimer);
+        airShareRadarTimer = null;
+    }
+}
+
+function renderNearbyReceiversList(receivers = []) {
+    lastScannedReceivers = Array.isArray(receivers) ? receivers : [];
+    const listEl = document.getElementById('airNearbyDevicesList');
+    const yesBtn = document.getElementById('airShareYesBtn');
+    const cardEl = document.getElementById('airSelectedReceiverCard');
+    if (!listEl) return;
+
+    if (lastScannedReceivers.length === 0) {
+        selectedAirShareReceiver = null;
+        if (cardEl) cardEl.style.display = 'none';
+        if (yesBtn) yesBtn.disabled = true;
+        listEl.innerHTML = `<div class="air-nearby-empty">Scanning nearby receiver devices...<br><span style="font-size:11px;">Open Codez48 on the receiver device with Location active.</span></div>`;
+        return;
+    }
+
+    if (selectedAirShareReceiver) {
+        const refreshed = lastScannedReceivers.find(r => r.deviceId === selectedAirShareReceiver.deviceId);
+        if (refreshed) {
+            selectedAirShareReceiver = refreshed;
+            const metaEl = document.getElementById('airSelectedReceiverMeta');
+            if (metaEl) metaEl.textContent = refreshed.distanceMeters < 999999 ? `~${refreshed.distanceMeters}m away • Ready to pair` : 'Nearby • Ready to pair';
+        } else {
+            selectedAirShareReceiver = null;
+            if (cardEl) cardEl.style.display = 'none';
+            if (yesBtn) yesBtn.disabled = true;
+        }
+    }
+
+    listEl.innerHTML = lastScannedReceivers.map((r) => {
+        const isSel = selectedAirShareReceiver && selectedAirShareReceiver.deviceId === r.deviceId;
+        const distLabel = (typeof r.distanceMeters === 'number' && r.distanceMeters < 999999)
+            ? `~${r.distanceMeters}m`
+            : (r.sameNetwork ? 'Same Network' : 'Nearby');
+        const label = r.deviceName || 'Nearby Device';
+        return `
+            <button type="button" class="air-device-item${isSel ? ' selected' : ''}" data-device-id="${escapeAirHtml(r.deviceId)}" onclick="selectAirShareReceiver('${escapeAirHtml(r.deviceId)}')">
+                <span class="air-device-main">
+                    <span>📱</span>
+                    <span class="air-device-name">${escapeAirHtml(label)}</span>
+                </span>
+                <span class="air-device-dist">${escapeAirHtml(distLabel)}</span>
+            </button>
+        `;
+    }).join('');
+}
+
+function selectAirShareReceiver(deviceId) {
+    const found = lastScannedReceivers.find(r => r.deviceId === deviceId);
+    if (!found) return;
+    selectedAirShareReceiver = found;
+
+    const cardEl = document.getElementById('airSelectedReceiverCard');
+    const emailEl = document.getElementById('airSelectedReceiverEmail');
+    const metaEl = document.getElementById('airSelectedReceiverMeta');
+    const yesBtn = document.getElementById('airShareYesBtn');
+
+    if (emailEl) emailEl.textContent = found.email || 'pilot.user@codez48.com';
+    if (metaEl) metaEl.textContent = (typeof found.distanceMeters === 'number' && found.distanceMeters < 999999)
+        ? `~${found.distanceMeters}m away • Tap Yes to align & share`
+        : 'Nearby receiver • Tap Yes to align & share';
+    if (cardEl) cardEl.style.display = 'block';
+    if (yesBtn) yesBtn.disabled = false;
+
+    renderNearbyReceiversList(lastScannedReceivers);
+}
+
+async function scanAirShareNearbyReceivers(manual = false) {
+    if (manual) await requestAirShareLivePermissions();
+    captureAndSyncExactLocation(false);
+    updateAirSharePermissionPills();
+
+    const data = await callAirShareSync({
+        action: 'SCAN_RECEIVERS',
+        deviceId: getOrCreateDeviceId(),
+        pilotId: activePilotNodeId,
+        deviceName: getAirShareDeviceLabel(),
+        senderEmail: localStorage.getItem('codez48_user_email') || 'pilot.user@codez48.com',
+        lat: currentDeviceLocation.lat,
+        lng: currentDeviceLocation.lng,
+        accuracy: currentDeviceLocation.accuracy,
+        gyro: getLatestLiveGyro()
+    }, 4500);
+
+    const receivers = (data && Array.isArray(data.receivers)) ? data.receivers : [];
+    renderNearbyReceiversList(receivers);
+    return receivers;
+}
+
 function showAirShareConfirmPopup(chat) {
     pendingAirShareChat = chat;
+    selectedAirShareReceiver = null;
+    startAirShareGyroListener();
+    captureAndSyncExactLocation(false);
+
     const modal = document.getElementById('airShareConfirmModal');
-    if (modal) {
-        const detail = document.getElementById('airConfirmDetail');
-        if (detail && chat && chat.title) {
-            detail.innerText = `Do you want to share "${chat.title.slice(0, 24)}" with nearby device?`;
-        }
-        modal.style.display = 'flex';
-    } else {
-        proceedWithAirShareTransfer();
+    const cardEl = document.getElementById('airSelectedReceiverCard');
+    const yesBtn = document.getElementById('airShareYesBtn');
+    const detail = document.getElementById('airConfirmDetail');
+
+    if (cardEl) cardEl.style.display = 'none';
+    if (yesBtn) yesBtn.disabled = true;
+    if (detail && chat && chat.title) {
+        detail.innerText = `Select nearby receiver to share "${chat.title.slice(0, 26)}"`;
     }
+    updateAirSharePermissionPills();
+    renderNearbyReceiversList([]);
+    if (modal) modal.style.display = 'flex';
+
+    stopAirShareRadarLoop();
+    scanAirShareNearbyReceivers(false);
+    airShareRadarTimer = setInterval(() => {
+        const m = document.getElementById('airShareConfirmModal');
+        if (!m || m.style.display === 'none') {
+            stopAirShareRadarLoop();
+            return;
+        }
+        scanAirShareNearbyReceivers(false);
+    }, 2000);
 }
 
 function cancelAirShareConfirmation() {
+    stopAirShareRadarLoop();
     pendingAirShareChat = null;
+    selectedAirShareReceiver = null;
     const modal = document.getElementById('airShareConfirmModal');
     if (modal) modal.style.display = 'none';
+    const listEl = document.getElementById('airNearbyDevicesList');
+    if (listEl) listEl.innerHTML = '';
     showToast('AirShare cancelled');
 }
 
-// Step 4: User clicked 'Yes' -> Proceed with Smooth Glass Orb Transfer
-function proceedWithAirShareTransfer() {
+// Step 4: User clicked 'Yes' -> Request Live Permissions + Enter Gyro Proximity & Receiver Accept Wait
+async function proceedWithAirShareTransfer() {
+    if (!selectedAirShareReceiver) {
+        showToast('Please select a nearby receiver device first.');
+        return;
+    }
+    await requestAirShareLivePermissions();
+    stopAirShareRadarLoop();
+
     const modal = document.getElementById('airShareConfirmModal');
     if (modal) modal.style.display = 'none';
+    const listEl = document.getElementById('airNearbyDevicesList');
+    if (listEl) listEl.innerHTML = '';
 
     const chatToTransfer = pendingAirShareChat || chats.find(c => c.id === currentChatId) || chats[0];
+    const targetReceiver = { ...selectedAirShareReceiver };
     pendingAirShareChat = null;
 
     if (chatToTransfer) {
-        startAirShareSmokeSend(chatToTransfer);
+        startAirShareHandshakeSender(chatToTransfer, targetReceiver);
     }
 }
 
-// 1. SENDER: Top Aurora Glow + Concentric Ripple Waves + Elongate & Beams into Top Seam
-function startAirShareSmokeSend(chat) {
-    closeDrawer();
+function stopAirShareWaitLoop() {
+    if (airShareWaitTimer) {
+        clearInterval(airShareWaitTimer);
+        airShareWaitTimer = null;
+    }
+}
 
+async function cancelActiveAirShareTransfer() {
+    stopAirShareWaitLoop();
+    const waitModal = document.getElementById('airShareWaitingModal');
+    if (waitModal) waitModal.style.display = 'none';
+    if (activeAirShareBeaconId) {
+        await callAirShareSync({ action: 'CANCEL_BEACON', beaconId: activeAirShareBeaconId }, 2500);
+        activeAirShareBeaconId = null;
+    }
+    showToast('AirShare transfer cancelled');
+}
+
+async function startAirShareHandshakeSender(chat, targetReceiver) {
+    closeDrawer();
+    startAirShareGyroListener();
+
+    const beaconId = `AIR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    activeAirShareBeaconId = beaconId;
+
+    const waitModal = document.getElementById('airShareWaitingModal');
+    const waitTitle = document.getElementById('airWaitTitle');
+    const waitEmail = document.getElementById('airWaitReceiverEmail');
+    const gyroBadge = document.getElementById('airWaitGyroBadge');
+    const distBadge = document.getElementById('airWaitDistBadge');
+    const waitStatus = document.getElementById('airWaitStatusText');
+
+    if (waitTitle) waitTitle.textContent = 'Hold Devices Close & Aligned';
+    if (waitEmail) waitEmail.textContent = targetReceiver.email || 'receiver@codez48.com';
+    if (gyroBadge) gyroBadge.textContent = '🧭 Gyro: Aligning rotation...';
+    if (distBadge) distBadge.textContent = typeof targetReceiver.distanceMeters === 'number' && targetReceiver.distanceMeters < 999999
+        ? `📍 Distance: ~${targetReceiver.distanceMeters}m`
+        : '📍 Distance: Checking...';
+    if (waitStatus) waitStatus.textContent = 'Bring devices close together with similar tilt to send...';
+    if (waitModal) waitModal.style.display = 'flex';
+
+    const senderEmail = localStorage.getItem('codez48_user_email') || 'pilot.user@codez48.com';
+    const reqRes = await callAirShareSync({
+        action: 'REQUEST_TRANSFER',
+        beaconId,
+        deviceId: getOrCreateDeviceId(),
+        deviceName: getAirShareDeviceLabel(),
+        senderEmail,
+        targetDeviceId: targetReceiver.deviceId,
+        targetEmail: targetReceiver.email,
+        lat: currentDeviceLocation.lat,
+        lng: currentDeviceLocation.lng,
+        accuracy: currentDeviceLocation.accuracy || null,
+        gyro: getLatestLiveGyro(),
+        chatData: chat
+    }, 6000);
+
+    if (!reqRes) {
+        if (waitModal) waitModal.style.display = 'none';
+        showToast('⚠️ Could not reach AirShare server. Please check connection.');
+        return;
+    }
+
+    stopAirShareWaitLoop();
+    const pollHandshake = async () => {
+        if (activeAirShareBeaconId !== beaconId) {
+            stopAirShareWaitLoop();
+            return;
+        }
+        const statusRes = await callAirShareSync({
+            action: 'CHECK_BEACON_STATUS',
+            beaconId,
+            deviceId: getOrCreateDeviceId(),
+            lat: currentDeviceLocation.lat,
+            lng: currentDeviceLocation.lng,
+            gyro: getLatestLiveGyro()
+        }, 4000);
+        if (!statusRes) return;
+
+        if (distBadge) {
+            const dm = statusRes.distanceMeters;
+            distBadge.textContent = (typeof dm === 'number' && dm < 999999)
+                ? (dm <= 100 ? `📍 Close ✓ (~${dm}m)` : `📍 Move closer (~${dm}m)`)
+                : '📍 Nearby';
+        }
+        if (gyroBadge) {
+            gyroBadge.textContent = statusRes.gyroAligned
+                ? '🧭 Gyro: Aligned ✓'
+                : `🧭 Tilt similarly (Δ${statusRes.gyroDiff?.betaDiff ?? '--'}°)`;
+        }
+
+        if (statusRes.status === 'AWAITING_ACCEPT') {
+            if (waitTitle) waitTitle.textContent = 'Connected! Waiting for Accept';
+            if (waitStatus) waitStatus.textContent = `Asked ${targetReceiver.email || 'receiver'} to tap Accept on their device...`;
+        } else if (statusRes.status === 'TRANSFERRED') {
+            stopAirShareWaitLoop();
+            if (waitModal) waitModal.style.display = 'none';
+            activeAirShareBeaconId = null;
+            playAirShareSentVisual(chat, targetReceiver.email);
+        } else if (statusRes.status === 'DECLINED' || statusRes.status === 'CANCELLED') {
+            stopAirShareWaitLoop();
+            if (waitModal) waitModal.style.display = 'none';
+            activeAirShareBeaconId = null;
+            showToast(`⚠️ ${targetReceiver.email || 'Receiver'} declined the transfer.`);
+        }
+    };
+
+    pollHandshake();
+    airShareWaitTimer = setInterval(pollHandshake, 900);
+}
+
+// Play iOS 17 NameDrop Liquid Glass Send Animation AFTER Receiver Accepted!
+function playAirShareSentVisual(chat, targetEmail) {
     const stage = document.getElementById('airShareSmokeStage');
     const card = document.getElementById('airShareSmokeCard');
     const title = document.getElementById('smokeChatTitle');
@@ -3620,21 +4483,20 @@ function startAirShareSmokeSend(chat) {
     const detail = document.getElementById('smokePreviewDetail');
 
     if (title) title.innerText = (chat.title || 'Pilot Chat').slice(0, 26);
-    if (directionLabel) directionLabel.innerText = 'Sharing to Nearby iPhone / Pilot';
-    if (statusText) statusText.innerText = 'Sending...';
-    if (detail) detail.innerText = 'Live AI Conversation • End-to-End Encrypted';
+    if (directionLabel) directionLabel.innerText = targetEmail ? `Sent to ${targetEmail}` : 'Shared to Nearby Device';
+    if (statusText) statusText.innerText = 'Transferred!';
+    if (detail) detail.innerText = 'Accepted by Receiver • Delivered';
 
     if (stage && card) {
         stage.style.display = 'flex';
         stage.classList.remove('active');
         card.classList.remove('receiving-flow');
         card.classList.remove('sending-flow');
-        void card.offsetWidth; // Force CSS reflow
+        void card.offsetWidth;
         stage.classList.add('active');
         card.classList.add('sending-flow');
     }
 
-    // Choreographed tactile haptics matching Apple iOS 17 NameDrop cadence
     const triggerHaptic = (ms) => {
         if (window.AndroidBridge && typeof window.AndroidBridge.vibrate === 'function') {
             window.AndroidBridge.vibrate(Array.isArray(ms) ? ms[0] : ms);
@@ -3642,56 +4504,81 @@ function startAirShareSmokeSend(chat) {
             navigator.vibrate(ms);
         }
     };
-
     triggerHaptic(30);
     setTimeout(() => triggerHaptic(45), 450);
     setTimeout(() => triggerHaptic([60, 30, 90]), 1100);
 
-    // Capture location silently
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                currentDeviceLocation.lat = pos.coords.latitude;
-                currentDeviceLocation.lng = pos.coords.longitude;
-                broadcastAirSharePayload(chat);
-            },
-            () => broadcastAirSharePayload(chat),
-            { timeout: 3000 }
-        );
-    } else {
-        broadcastAirSharePayload(chat);
-    }
-
-    // Auto-hide stage after send animation completes (2.2s)
     setTimeout(() => {
         if (card) card.classList.remove('sending-flow');
         if (stage) {
             stage.classList.remove('active');
             stage.style.display = 'none';
         }
-        showToast('✓ AirDrop: Shared successfully to nearby device!');
+        showToast(`✓ AirShare accepted & transferred to ${targetEmail || 'receiver'}!`);
     }, 2250);
 }
 
-async function broadcastAirSharePayload(chat) {
-    const senderEmail = localStorage.getItem('codez48_user_email') || 'pilot.user@codez48.com';
-    activeAirShareBeaconId = `AIR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+// RECEIVER HANDSHAKE: Show Accept / Decline Card BEFORE importing file/content
+function showIncomingAirShareModal(beacon) {
+    if (!beacon || !beacon.beaconId || handledIncomingBeaconIds.has(beacon.beaconId)) return;
+    if (activeIncomingAirBeacon && activeIncomingAirBeacon.beaconId === beacon.beaconId) return;
 
-    try {
-        await fetch(`https://codez48.netlify.app/.netlify/functions/air-share-sync`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                action: 'BROADCAST_BEACON',
-                beaconId: activeAirShareBeaconId,
-                senderEmail,
-                lat: currentDeviceLocation.lat,
-                lng: currentDeviceLocation.lng,
-                gyro: currentGyroOrientation,
-                chatData: chat
-            })
-        });
-    } catch (_) {}
+    activeIncomingAirBeacon = beacon;
+    const modal = document.getElementById('airShareReceiveConfirmModal');
+    const emailEl = document.getElementById('airReceiveSenderEmail');
+    const titleEl = document.getElementById('airReceiveContentTitle');
+    const proxEl = document.getElementById('airReceiveProxBadge');
+
+    if (emailEl) emailEl.textContent = beacon.senderEmail || 'sender@codez48.com';
+    if (titleEl) titleEl.textContent = beacon.chatTitle ? `"${beacon.chatTitle}"` : 'Shared Chat Content';
+    if (proxEl) {
+        const distTxt = (typeof beacon.distanceMeters === 'number' && beacon.distanceMeters < 999999)
+            ? `~${beacon.distanceMeters}m away • `
+            : '';
+        proxEl.textContent = `${distTxt}Gyro aligned. Tap Accept to receive this content.`;
+    }
+    if (modal) modal.style.display = 'flex';
+}
+
+async function acceptIncomingAirShare() {
+    const target = activeIncomingAirBeacon;
+    const modal = document.getElementById('airShareReceiveConfirmModal');
+    if (modal) modal.style.display = 'none';
+    if (!target || !target.beaconId) return;
+
+    handledIncomingBeaconIds.add(target.beaconId);
+    activeIncomingAirBeacon = null;
+
+    const claimData = await callAirShareSync({
+        action: 'ACCEPT_BEACON',
+        beaconId: target.beaconId,
+        deviceId: getOrCreateDeviceId(),
+        receiverEmail: localStorage.getItem('codez48_user_email') || 'receiver@codez48.com'
+    }, 5000);
+
+    if (claimData && claimData.chatData) {
+        triggerAirShareSmokeReceive(claimData.chatData, claimData.senderEmail);
+    } else {
+        showToast('⚠️ AirShare transfer expired before accept.');
+    }
+}
+
+async function declineIncomingAirShare() {
+    const target = activeIncomingAirBeacon;
+    const modal = document.getElementById('airShareReceiveConfirmModal');
+    if (modal) modal.style.display = 'none';
+    if (!target || !target.beaconId) return;
+
+    handledIncomingBeaconIds.add(target.beaconId);
+    activeIncomingAirBeacon = null;
+
+    await callAirShareSync({
+        action: 'DECLINE_BEACON',
+        beaconId: target.beaconId,
+        deviceId: getOrCreateDeviceId(),
+        receiverEmail: localStorage.getItem('codez48_user_email') || 'receiver@codez48.com'
+    }, 3500);
+    showToast('AirShare request declined');
 }
 
 // 2. RECEIVER: Top Seam Flare -> Drops from Top -> Fluid Bounce -> Dissolves into Active Chat
@@ -3704,16 +4591,16 @@ function triggerAirShareSmokeReceive(chatData, senderEmail) {
     const detail = document.getElementById('smokePreviewDetail');
 
     if (title) title.innerText = (chatData.title || 'Incoming Chat').slice(0, 26);
-    if (directionLabel) directionLabel.innerText = senderEmail ? `From: ${senderEmail.split('@')[0]}` : 'Nearby Device Connected';
+    if (directionLabel) directionLabel.innerText = senderEmail ? `From: ${senderEmail}` : 'Nearby Device Connected';
     if (statusText) statusText.innerText = 'Received!';
-    if (detail) detail.innerText = 'Session Decrypted • Tap to open';
+    if (detail) detail.innerText = 'Session Accepted • Opening...';
 
     if (stage && card) {
         stage.style.display = 'flex';
         stage.classList.remove('active');
         card.classList.remove('sending-flow');
         card.classList.remove('receiving-flow');
-        void card.offsetWidth; // Trigger reflow
+        void card.offsetWidth;
         stage.classList.add('active');
         card.classList.add('receiving-flow');
     }
@@ -3730,7 +4617,6 @@ function triggerAirShareSmokeReceive(chatData, senderEmail) {
     setTimeout(() => triggerHaptic(60), 500);
     setTimeout(() => triggerHaptic([80, 40, 100]), 1350);
 
-    // On blast finish (~2.3s): Load chat into viewport
     setTimeout(() => {
         if (card) card.classList.remove('receiving-flow');
         if (stage) {
@@ -3738,7 +4624,6 @@ function triggerAirShareSmokeReceive(chatData, senderEmail) {
             stage.style.display = 'none';
         }
 
-        // Import chat into local storage and open it
         const newChatId = `chat-${Date.now()}`;
         const importedSession = {
             ...chatData,
@@ -3752,53 +4637,63 @@ function triggerAirShareSmokeReceive(chatData, senderEmail) {
         currentChatId = newChatId;
         loadChatSession(newChatId);
 
-        showToast(`✓ AirDrop: Received chat from ${senderEmail ? senderEmail.split('@')[0] : 'Device'}!`);
+        showToast(`✓ AirShare: Received from ${senderEmail || 'Nearby Device'}!`);
     }, 2350);
 }
 
-// 3. CONTINUOUS BACKGROUND PROXIMITY LISTENER
+// 3. CONTINUOUS BACKGROUND PROXIMITY + LOCATION + GYRO + RECEIVER PROMPT LISTENER
 function initAirShareListener() {
     if (isAirShareListening) return;
     isAirShareListening = true;
 
-    // Check periodically for nearby beacons
+    startAirShareGyroListener();
+    captureAndSyncExactLocation(false);
+    syncDevicePresenceNow();
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            startAirShareGyroListener();
+            captureAndSyncExactLocation(false);
+            syncDevicePresenceNow();
+        }
+    });
+
+    setInterval(() => {
+        captureAndSyncExactLocation(false);
+        syncDevicePresenceNow();
+    }, 10000);
+
     setInterval(async () => {
         try {
-            const res = await fetch(`https://codez48.netlify.app/.netlify/functions/air-share-sync`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'SCAN_NEARBY',
-                    lat: currentDeviceLocation.lat,
-                    lng: currentDeviceLocation.lng
-                })
-            });
+            const data = await callAirShareSync({
+                action: 'SCAN_NEARBY',
+                deviceId: getOrCreateDeviceId(),
+                deviceName: getAirShareDeviceLabel(),
+                receiverEmail: localStorage.getItem('codez48_user_email') || 'receiver@codez48.com',
+                lat: currentDeviceLocation.lat,
+                lng: currentDeviceLocation.lng,
+                gyro: getLatestLiveGyro()
+            }, 4000);
 
-            if (res.ok) {
-                const data = await res.json();
-                const candidates = (data.beacons || []).filter(b => b.beaconId !== activeAirShareBeaconId && b.hasChat);
-                if (candidates.length > 0) {
-                    const target = candidates[0];
-                    const claimRes = await fetch(`https://codez48.netlify.app/.netlify/functions/air-share-sync`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            action: 'CLAIM_BEACON',
-                            beaconId: target.beaconId,
-                            receiverEmail: localStorage.getItem('codez48_user_email') || 'receiver@codez48.com'
-                        })
-                    });
-                    if (claimRes.ok) {
-                        const claimData = await claimRes.json();
-                        if (claimData && claimData.chatData) {
-                            triggerAirShareSmokeReceive(claimData.chatData, claimData.senderEmail);
-                        }
-                    }
+            if (data) {
+                const nearby = Array.isArray(data.nearbyUsers) ? data.nearbyUsers : [];
+                if (nearby.length > 0) {
+                    nearbyDeviceLocations = nearby;
+                    try { localStorage.setItem('codez48_nearby_locations', JSON.stringify(nearbyDeviceLocations)); } catch (_) {}
+                }
+                const beacons = Array.isArray(data.beacons) ? data.beacons : [];
+                const incoming = beacons.find(b =>
+                    b.beaconId &&
+                    b.beaconId !== activeAirShareBeaconId &&
+                    !handledIncomingBeaconIds.has(b.beaconId) &&
+                    b.hasChat &&
+                    (b.status === 'AWAITING_ACCEPT' || b.status === 'WAITING_BUMP')
+                );
+                if (incoming) {
+                    showIncomingAirShareModal(incoming);
                 }
             }
         } catch (_) {}
-    }, 4000);
+    }, 2500);
 }
 
-// Start listener after DOM ready
 setTimeout(() => initAirShareListener(), 2000);
