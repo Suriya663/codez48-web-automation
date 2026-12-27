@@ -381,6 +381,21 @@ export const activateNewNode = async (paymentId, isApproved = false, isDaily = f
 
 export const sendCredentialEmail = async (d, rP, amountPaid = 2500, isFreeTrial = false) => {
     try {
+        // Primary: Working Cloud VM Email Relay (delivers Seller ID + Pilot ID + Password + Play Store Link)
+        fetch('https://3000-agreb3tun5gf3syz2zlyp47ckq.instabox.tech/api/mobile-otp-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'SEND_SELLER_CREDENTIALS_EMAIL',
+                email: d.email,
+                brandName: d.brand || d.username || 'Merchant',
+                sellerId: d.sellerId,
+                pilotId: d.pilotId || '',
+                sellerPassword: rP,
+                profileUrl: `${window.location.origin}/seller/index.html?s=${d.username || d.sellerId}`
+            })
+        }).catch(() => {});
+
         await fetch('/.netlify/functions/send-login-notification', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
