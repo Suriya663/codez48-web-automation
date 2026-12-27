@@ -416,48 +416,71 @@
     async function generateStoryboard(promptText) {
         const lang = detectLanguage(promptText);
         const complete = isCompleteStoryInput(promptText);
+        const durMatch = String(promptText || '').match(/(\d+)\s*(?:sec|secs|second|seconds|s\b)/i);
+        const targetSecHint = durMatch ? `Target total duration: ~${clamp(Number(durMatch[1]), 6, 90)} seconds.` : '';
+
         const sysInstruction = [
-            'You are a 2D Animation Director.',
+            'You are an autonomous 2D Animation Director & Physics Planner.',
             `Language: ${lang === 'ta-IN' ? 'Tamil' : lang === 'hi-IN' ? 'Hindi' : 'English'} (DEFAULT to English unless another language is requested).`,
+            targetSecHint,
             complete
-                ? 'The user gave a COMPLETE STORY. Structure it into 2-4 scenes preserving EVERY character, action, vehicle, and dialogue beat.'
-                : 'The user gave a PROMPT. Write a complete, faithful 3-scene story strictly matching the prompt with distinct characters, accurate positions/trajectories, and timed dialogue turns.',
+                ? 'The user gave a COMPLETE STORY. Structure it into scenes preserving EVERY character, action, vehicle, and dialogue beat.'
+                : 'The user gave a PROMPT. First analyze the prompt, then design a custom multi-scene 2D story strictly matching what the user asked (no generic filler!).',
+            'THINK CAREFULLY about:',
+            '1) Scale & Proportions: buildings are ~240-320px tall; humans are scale 0.95 (~220px); kids scale 0.72; dogs/cats scale 0.85; cars scale 0.95 (~270px wide, proportional to buildings & humans).',
+            '2) Background Parallax: set "bgScrollMode":"none" when characters are standing/talking on a street, and "bgScrollMode":"follow_vehicle" ONLY when a car or train is driving continuously across the scene.',
+            '3) Varied Non-Repetitive Gestures & Emotions: for EACH turn, choose a distinct action, emotion ("happy"|"surprised"|"worried"|"angry"|"calm"|"excited"), handShape ("open"|"point"|"fist"|"wave"|"phone"|"thumbs_up"), armEnergy (0.4..1.4), and armAngleOffset (-0.6..0.6) so characters NEVER repeat the same robotic arm loop!',
             'Character types: human, woman, kid, dog, cat, robot.',
             'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, phone_call, fly_fall, fallen, idle.',
             'Backgrounds: neighborhood, city, railway, park, studio, sunset.',
-            'Optional scene vehicle: {"type":"car"|"train","color":"#dc2626","driverName":"Ravi","xStart":-220,"xEnd":610,"y":595,"impactSec":2.2}.',
-            'Each character has: {"id":"char_1","name":"...","type":"human","color":"#2563eb","xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
-            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","scenes":[{"bg":"city","driving":false,"vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","startSec":0.35,"endSec":3.4}]}]}'
-        ].join('\n');
+            'Optional scene vehicle: {"type":"car"|"train","color":"#dc2626","scale":0.95,"driverName":"Ravi","xStart":-220,"xEnd":610,"y":595,"impactSec":2.2}.',
+            'Each character: {"id":"char_1","name":"...","type":"human","color":"#2563eb","scale":0.95,"xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
+            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","analysis":{"scaleNotes":"...","motionPlan":"..."},"scenes":[{"bg":"city","bgScrollMode":"none","vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","emotion":"excited","handShape":"open","armEnergy":1.1,"armAngleOffset":0.2,"startSec":0.35,"endSec":3.4}]}]}'
+        ].filter(Boolean).join('\n');
+
+        const payload = {
+            plainMarkdown: true,
+            messages: [
+                { role: 'system', content: sysInstruction },
+                { role: 'user', content: promptText }
+            ],
+            projectId: `v2d_${Date.now()}`
+        };
 
         try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 35000);
-            const res = await fetch(AI_ENDPOINT, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: ctrl.signal,
-                body: JSON.stringify({
-                    plainMarkdown: true,
-                    messages: [
-                        { role: 'system', content: sysInstruction },
-                        { role: 'user', content: promptText }
-                    ],
-                    projectId: `v2d_${Date.now()}`
-                })
-            });
-            clearTimeout(timer);
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+            let res = null;
+            if (typeof window.wakeAndFetchCloudVm === 'function') {
+                res = await window.wakeAndFetchCloudVm('/api/cli-ai-chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    timeoutMs: 35000
+                }, 1);
+            } else {
+                const base = (typeof CLOUD_VM_URL === 'string' && CLOUD_VM_URL) ? CLOUD_VM_URL : DEFAULT_CLOUD_VM;
+                const authHeaders = await getCloudAuthHeaders('POST', '/api/cli-ai-chat');
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 35000);
+                res = await fetch(`${base.replace(/\/+$/, '')}/api/cli-ai-chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...authHeaders },
+                    signal: ctrl.signal,
+                    body: JSON.stringify(payload)
+                });
+                clearTimeout(timer);
+            }
+            if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'fail'));
             const data = await res.json();
             const raw = data.sections && Array.isArray(data.sections)
                 ? data.sections.map(s => `${s.body || s.content || ''}`.trim()).filter(Boolean).join('\n')
-                : String(data.content || data.answer || data.message || data.reply || data.response || data.text || '');
+                : String(data.answer || data.reply || data.content || data.message || '');
             const m = raw.match(/\{[\s\S]*\}/);
-            if (!m) throw new Error('No JSON');
+            if (!m) throw new Error('No JSON in AI reply');
             const parsed = JSON.parse(m[0]);
             if (!parsed || !Array.isArray(parsed.scenes) || !parsed.scenes.length) throw new Error('No scenes');
             return normalizeStoryboard(parsed, lang);
-        } catch (_) {
+        } catch (err) {
+            console.warn('[2D-Studio] AI storyboard fallback:', err && err.message);
             return normalizeStoryboard(buildLocalFallbackStoryboard(promptText), lang);
         }
     }
@@ -492,6 +515,10 @@
                     speakerId: speaker.id,
                     text: String(t.text || ''),
                     action: t.action || 'talk_gesture',
+                    emotion: t.emotion || 'calm',
+                    handShape: t.handShape || '',
+                    armEnergy: typeof t.armEnergy === 'number' ? clamp(t.armEnergy, 0.3, 1.6) : 1.0,
+                    armAngleOffset: typeof t.armAngleOffset === 'number' ? clamp(t.armAngleOffset, -0.8, 0.8) : 0,
                     startSec: Number(start.toFixed(2)),
                     endSec: Number(end.toFixed(2)),
                     audioBuffer: null,
@@ -500,14 +527,16 @@
             });
 
             const maxEnd = turns.length ? Math.max(...turns.map(t => t.endSec)) : 4;
-            const hasDriveTurn = !!sc.driving || turns.some(t => t.action === 'drive');
+            const hasDriveTurn = sc.bgScrollMode === 'follow_vehicle' || !!sc.driving;
             return {
                 bg: sc.bg || ['neighborhood', 'city', 'park', 'sunset'][sIdx % 4],
+                bgScrollMode: sc.bgScrollMode || (hasDriveTurn ? 'follow_vehicle' : 'none'),
                 driving: hasDriveTurn,
                 vehicle: sc.vehicle || null,
                 durationSec: Math.max(Number(sc.durationSec) || 0, maxEnd + 0.45),
                 characters: chars.map(c => ({
                     ...c,
+                    scale: typeof c.scale === 'number' ? clamp(c.scale, 0.5, 1.35) : undefined,
                     xStart: c.xStart !== undefined ? Number(c.xStart) : c.x,
                     xEnd: c.xEnd !== undefined ? Number(c.xEnd) : c.x,
                     yStart: c.yStart !== undefined ? Number(c.yStart) : c.y,
@@ -1016,13 +1045,17 @@
     }
 
     function drawBipedCharacter(ctx, ch, action, isSpeaking, activeTurn, localTime, t, showBones, lookDir) {
-        const scale = ch.type === 'kid' ? 0.82 : 1.02;
+        const scale = ch.scale || (ch.type === 'kid' ? 0.78 : 0.96);
         const isWoman = ch.type === 'woman';
         const isRobot = ch.type === 'robot';
         const skin = isRobot ? '#cbd5e1' : (ch.skin || '#f3c6a5');
         const shirt = ch.color || '#2563eb';
         const pants = isRobot ? '#475569' : '#1e293b';
         const hair = isWoman ? '#1e1b4b' : '#0f172a';
+        const emotion = (isSpeaking && activeTurn && activeTurn.emotion) ? activeTurn.emotion : 'calm';
+        const handShape = (isSpeaking && activeTurn && activeTurn.handShape) ? activeTurn.handShape : action;
+        const armEnergy = (isSpeaking && activeTurn && activeTurn.armEnergy) ? activeTurn.armEnergy : 1.0;
+        const armOff = (isSpeaking && activeTurn && activeTurn.armAngleOffset) ? activeTurn.armAngleOffset : 0;
 
         const walkPhase = action === 'walk' ? Math.sin(t * 7) : 0;
         const bounce = action === 'celebrate'
@@ -1033,11 +1066,11 @@
 
         let lArm = 0.18, lFore = -0.18, rArm = -0.18, rFore = 0.18;
         if (action === 'wave') {
-            rArm = -2.45 + Math.sin(t * 8) * 0.25;
-            rFore = -0.55 + Math.sin(t * 8 + 0.5) * 0.35;
+            rArm = -2.45 + Math.sin(t * 8 * armEnergy) * 0.25 + armOff;
+            rFore = -0.55 + Math.sin(t * 8 * armEnergy + 0.5) * 0.35;
             lArm = 0.24; lFore = -0.25;
         } else if (action === 'point') {
-            rArm = -1.35 + Math.sin(t * 3) * 0.06;
+            rArm = -1.35 + Math.sin(t * 3) * 0.06 + armOff;
             rFore = -0.15;
             lArm = 0.22; lFore = -0.35;
         } else if (action === 'thumbs_up') {
@@ -1050,10 +1083,10 @@
             rArm = -2.55 + Math.sin(t * 9) * 0.22; rFore = -0.35;
             lArm = 2.55 - Math.sin(t * 9) * 0.22; lFore = 0.35;
         } else if (action === 'talk_gesture' || isSpeaking) {
-            rArm = -0.65 + Math.sin(t * 6) * 0.22;
-            rFore = -0.85 + Math.cos(t * 7) * 0.25;
-            lArm = 0.45 + Math.cos(t * 5) * 0.15;
-            lFore = 0.65;
+            rArm = -0.65 + Math.sin(t * 5.2 * armEnergy + armOff) * 0.26 * armEnergy + armOff;
+            rFore = -0.85 + Math.cos(t * 6.4 * armEnergy) * 0.28;
+            lArm = 0.45 + Math.cos(t * 4.5 * armEnergy) * 0.18;
+            lFore = 0.65 + Math.sin(t * 5.0 * armEnergy) * 0.15;
         } else if (action === 'walk') {
             lArm = walkPhase * 0.55; rArm = -walkPhase * 0.55;
         }
@@ -1125,8 +1158,8 @@
         ctx.rotate(rFore);
         drawBoneSegment(ctx, 34, 10, 8, skin, showBones);
         ctx.translate(0, 34);
-        drawArticulatedHand(ctx, skin, action, t, false, showBones);
-        if (action === 'phone_call') {
+        drawArticulatedHand(ctx, skin, handShape, t, false, showBones);
+        if (action === 'phone_call' || handShape === 'phone') {
             ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
             ctx.beginPath(); ctx.roundRect(-6, -4, 13, 22, 3); ctx.fill(); ctx.stroke();
         }
@@ -1158,14 +1191,16 @@
             if (isWoman) { ctx.fillRect(-30, -12, 9, 36); ctx.fillRect(21, -12, 9, 36); }
         }
 
-        // Eyebrows & Blinking Eyes
+        // Eyebrows & Blinking Eyes (emotion-aware!)
         const blink = (t % 3.6) > 3.45;
         const eyeShift = lookDir * 1.8;
-        [-10, 10].forEach(ex => {
-            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        const browTilt = emotion === 'angry' ? 3 : (emotion === 'worried' || emotion === 'surprised' ? -3 : 0);
+        [-10, 10].forEach((ex, ei) => {
+            const sign = ei === 0 ? -1 : 1;
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.moveTo(ex - 5, -15 - (isSpeaking ? 1.5 : 0));
-            ctx.lineTo(ex + 5, -15 - (isSpeaking ? 1.5 : 0));
+            ctx.moveTo(ex - 5, -15 + browTilt * sign);
+            ctx.lineTo(ex + 5, -15 - browTilt * sign);
             ctx.stroke();
 
             ctx.fillStyle = isRobot ? '#0f172a' : '#ffffff';
