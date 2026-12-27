@@ -79,9 +79,9 @@
         </div>
     </div>
 
-    <!-- Air Share Permission Confirmation Popup (White Box: 'Share this content?' Yes / No) -->
+    <!-- Air Share Confirmation, Nearby Device Picker & Live Permissions Popup -->
     <div id="airShareConfirmModal" class="air-share-confirm-backdrop" style="display:none;">
-        <div class="air-share-confirm-box">
+        <div class="air-share-confirm-box air-share-confirm-wide">
             <div class="air-confirm-icon-wrap">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                     <circle cx="12" cy="18" r="2.5" fill="#0284c7"></circle>
@@ -90,11 +90,77 @@
                     <path d="M1.5 8a15 15 0 0 1 21 0" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"></path>
                 </svg>
             </div>
-            <h3 class="air-confirm-title">Share this content?</h3>
-            <p class="air-confirm-subtitle" id="airConfirmDetail">Do you want to share this content with nearby device?</p>
+            <h3 class="air-confirm-title">Air Share</h3>
+            <p class="air-confirm-subtitle" id="airConfirmDetail">Select a nearby receiver device to share this content</p>
+            <div class="air-perm-pills" id="airSharePermStatusRow">
+                <span class="air-perm-pill" id="airPermLocPill">📍 Location: Checking...</span>
+                <span class="air-perm-pill" id="airPermGyroPill">🧭 Gyro: Checking...</span>
+            </div>
+            <div class="air-nearby-section">
+                <div class="air-nearby-header">
+                    <span>Nearby Receiver Devices</span>
+                    <button type="button" class="air-rescan-btn" onclick="scanAirShareNearbyReceivers(true)">↻ Scan</button>
+                </div>
+                <div id="airNearbyDevicesList" class="air-nearby-list">
+                    <div class="air-nearby-empty">Scanning nearby receiver devices...</div>
+                </div>
+            </div>
+            <div id="airSelectedReceiverCard" class="air-selected-receiver-card" style="display:none;">
+                <div class="air-card-badge">Selected Receiver</div>
+                <div class="air-card-email" id="airSelectedReceiverEmail">-</div>
+                <div class="air-card-meta" id="airSelectedReceiverMeta">Ready for proximity &amp; gyro connect</div>
+            </div>
             <div class="air-confirm-actions">
                 <button class="air-btn-cancel" onclick="cancelAirShareConfirmation()">No</button>
-                <button class="air-btn-confirm" onclick="proceedWithAirShareTransfer()">Yes</button>
+                <button class="air-btn-confirm" id="airShareYesBtn" onclick="proceedWithAirShareTransfer()" disabled>Yes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Air Share Live Proximity & Gyroscope Handshake Waiting Popup (Sender) -->
+    <div id="airShareWaitingModal" class="air-share-confirm-backdrop" style="display:none;">
+        <div class="air-share-confirm-box air-share-confirm-wide">
+            <div class="air-confirm-icon-wrap air-pulse-ring">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round">
+                    <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                </svg>
+            </div>
+            <h3 class="air-confirm-title" id="airWaitTitle">Hold Devices Close &amp; Aligned</h3>
+            <div class="air-selected-receiver-card" style="margin-bottom:12px;">
+                <div class="air-card-badge">Sending To</div>
+                <div class="air-card-email" id="airWaitReceiverEmail">-</div>
+            </div>
+            <div class="air-gyro-telemetry" id="airWaitGyroBox">
+                <span id="airWaitGyroBadge">🧭 Gyro: Aligning rotation...</span>
+                <span id="airWaitDistBadge">📍 Distance: Checking...</span>
+            </div>
+            <p class="air-confirm-subtitle" id="airWaitStatusText">Place phones close together with similar angle to pair...</p>
+            <div class="air-confirm-actions">
+                <button class="air-btn-cancel" onclick="cancelActiveAirShareTransfer()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Air Share Incoming Request Popup (Receiver Explicit Accept / Decline) -->
+    <div id="airShareReceiveConfirmModal" class="air-share-confirm-backdrop" style="display:none;">
+        <div class="air-share-confirm-box air-share-confirm-wide">
+            <div class="air-confirm-icon-wrap" style="background:#ecfdf5; border-color:#a7f3d0;">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+            </div>
+            <h3 class="air-confirm-title">Incoming Air Share</h3>
+            <div class="air-selected-receiver-card" style="background:#f0fdf4; border-color:#bbf7d0; margin-bottom:10px;">
+                <div class="air-card-badge" style="color:#047857;">Sender Device</div>
+                <div class="air-card-email" id="airReceiveSenderEmail">sender@codez48.com</div>
+                <div class="air-card-meta" id="airReceiveContentTitle">Content ready to receive</div>
+            </div>
+            <p class="air-confirm-subtitle" id="airReceiveProxBadge">Nearby device aligned. Accept to receive this content?</p>
+            <div class="air-confirm-actions">
+                <button class="air-btn-cancel" id="airReceiveDeclineBtn" onclick="declineIncomingAirShare()">Decline</button>
+                <button class="air-btn-confirm" id="airReceiveAcceptBtn" onclick="acceptIncomingAirShare()">Accept</button>
             </div>
         </div>
     </div>
@@ -204,6 +270,9 @@
                     <button class="action-chip" onclick="openSlidesModal()">
                         <span>3D Slides</span>
                     </button>
+                    <button class="action-chip" id="chip2dVideoBtn" onclick="open2dVideoStudio()">
+                        <span>2D Video</span>
+                    </button>
                     <button class="action-chip" onclick="openRemoteModal()">
                         <span>Remote Mouse</span>
                     </button>
@@ -270,6 +339,9 @@
                 <nav class="drawer-nav-list">
                     <a href="javascript:void(0)" class="drawer-nav-item" onclick="openProfileModal()">
                         <span class="item-text">Seller Hub & Profile</span>
+                    </a>
+                    <a href="javascript:void(0)" class="drawer-nav-item" onclick="openPersonalizedModal()">
+                        <span class="item-text" style="color:#4f46e5; font-weight:600;">Personalized Pilot Mode</span>
                     </a>
                     <a href="javascript:void(0)" class="drawer-nav-item" onclick="openPlansModal()">
                         <span class="item-text">Upgrade Plan</span>
@@ -352,6 +424,13 @@
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f2937" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m14.31 8 5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16 3.95 6.06M14.31 16H2.83M16.62 12l-5.74 9.94"></path></svg>
                     </div>
                     <span>Create Image</span>
+                </button>
+
+                <button class="sheet-card-btn" id="sheet2dVideoBtn" onclick="open2dVideoStudio()">
+                    <div class="card-icon" style="background:linear-gradient(135deg,#dbeafe,#ede9fe);">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><circle cx="12" cy="5" r="2.2"></circle><path d="M12 7.5v6m0-4-4-2m4 2 4-2m-4 6-3 5m3-5 3 5"></path></svg>
+                    </div>
+                    <span>2D Video</span>
                 </button>
             </div>
 
@@ -716,6 +795,35 @@
         </div>
 
         <!-- ============================================================== -->
+        <!-- MODAL: PERSONALIZED PILOT MODE                                  -->
+        <!-- ============================================================== -->
+        <div id="personalizedModal" class="full-modal" style="display:none; z-index: 9999;">
+            <div class="modal-inner-card">
+                <div class="modal-top-bar">
+                    <h3>Personalized Pilot Mode</h3>
+                    <button class="close-modal-btn" onclick="closePersonalizedModal()">&times;</button>
+                </div>
+                <p style="color: #64748b; font-size: 13px; margin-bottom: 16px;">
+                    Select an autonomous operation domain to execute across your connected desktop:
+                </p>
+                <div class="personalized-options" style="display: flex; flex-direction: column; gap: 12px;">
+                    <div class="domain-card" onclick="triggerPersonalizedDomain('business')" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; cursor: pointer;">
+                        <strong style="color: #0f172a; font-size: 14px; display: block; margin-bottom: 4px;">Business Growth &amp; Dual Outreach</strong>
+                        <p style="color: #64748b; font-size: 12px; margin: 0;">Google Maps lead extraction, WhatsApp + SMTP email dispatch, and Tier 3 Instant Store preview.</p>
+                    </div>
+                    <div class="domain-card" onclick="triggerPersonalizedDomain('education')" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; cursor: pointer;">
+                        <strong style="color: #0f172a; font-size: 14px; display: block; margin-bottom: 4px;">Education &amp; Course Registration</strong>
+                        <p style="color: #64748b; font-size: 12px; margin: 0;">Sequential intake across tech learning portals and automated student registration.</p>
+                    </div>
+                    <div class="domain-card" onclick="triggerPersonalizedDomain('freelance')" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; cursor: pointer;">
+                        <strong style="color: #0f172a; font-size: 14px; display: block; margin-bottom: 4px;">Freelance &amp; Skill-Based Earning</strong>
+                        <p style="color: #64748b; font-size: 12px; margin: 0;">Autonomous project scoping, contract matching, and tailored technical proposal bids.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================== -->
         <!-- MODAL: 3D-MAPPED SLIDES GENERATION                             -->
         <!-- ============================================================== -->
         <div id="slidesModal" class="full-modal" style="display:none;">
@@ -859,5 +967,6 @@
 
     <!-- MAIN JAVASCRIPT LOGIC -->
     <script src="app.js"></script>
+    <script src="video-2d-studio.js"></script>
 </body>
 </html>
