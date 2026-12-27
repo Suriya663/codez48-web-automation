@@ -178,14 +178,17 @@ export const openNodeSettings = async (id) => {
                 const remaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 
                 document.getElementById('settings-res-date').innerText = 'Free Version (1 Month Trial)';
-                document.getElementById('settings-res-days').innerText = `${remaining} Days (Trial)`;
+                document.getElementById('settings-res-days').innerText = remaining > 0 ? `${remaining} Days (Trial)` : '0 Days (STOPPED - Pay to Unlock)';
 
                 const progress = (remaining / 30) * 100;
                 const progressEl = document.getElementById('settings-res-progress');
                 if (progressEl) progressEl.style.width = `${progress}%`;
 
                 const rechargeContainer = document.getElementById('recharge-node-container');
-                if (rechargeContainer) rechargeContainer.classList.add('hidden'); // Hide during free trial
+                if (rechargeContainer) rechargeContainer.classList.toggle('hidden', remaining > 0);
+                if (remaining <= 0 && d.status !== 'stopped') {
+                    try { updateDoc(doc(db, "sellers", sellerId), { status: 'stopped', expiredAt: new Date().toISOString() }); } catch (_) {}
+                }
             } else {
                 document.getElementById('settings-res-date').innerText = dateObj.toLocaleDateString('en-IN', {
                     day: 'numeric', month: 'long', year: 'numeric'

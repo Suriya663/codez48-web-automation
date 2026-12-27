@@ -79,6 +79,43 @@ exports.handler = async (event, context) => {
             };
         }
 
+        // 3. Cross-platform unlock in Firestore when sellerId/pilotId is passed
+        try {
+            const parsedReq = JSON.parse(event.body || '{}');
+            const unlockSellerId = String(parsedReq.sellerId || '').trim();
+            const unlockPilotId = String(parsedReq.pilotId || '').trim();
+            if (unlockSellerId || unlockPilotId) {
+                const admin = require('firebase-admin');
+                if (admin.apps.length === 0) {
+                    const sa = process.env.FIREBASE_SERVICE_ACCOUNT ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT) : null;
+                    if (sa) {
+                        if (sa.private_key) sa.private_key = sa.private_key.replace(/\\n/g, '\n');
+                        admin.initializeApp({ credential: admin.credential.cert(sa) });
+                    }
+                }
+                if (admin.apps.length > 0) {
+                    const db = admin.firestore();
+                    const nowIso = new Date().toISOString();
+                    if (unlockSellerId) {
+                        await db.collection('sellers').doc(unlockSellerId).set({
+                            status: 'active',
+                            freeTrialActive: false,
+                            lastActivatedAt: nowIso,
+                            paymentId: razorpay_payment_id,
+                            paidAmount: Number(payment.amount || 0) / 100
+                        }, { merge: true }).catch(() => {});
+                    }
+                    if (unlockPilotId) {
+                        await db.collection('pilot_users').doc(unlockPilotId.replace(/[^a-zA-Z0-9_-]/g, '_')).set({
+                            plan: 'pro',
+                            lastPaymentId: razorpay_payment_id,
+                            updatedAt: nowIso
+                        }, { merge: true }).catch(() => {});
+                    }
+                }
+            }
+        } catch (_) {}
+
         return {
             statusCode: 200,
             headers: {

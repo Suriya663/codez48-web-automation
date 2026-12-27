@@ -193,7 +193,7 @@ exports.handler = async (event, context) => {
                 `;
             }
 
-            const emailHtml = `
+            const emailHtml = (data.customHtml && String(data.customHtml).includes('<html')) ? String(data.customHtml) : `
                 <!DOCTYPE html>
                 <html>
                 <head>
@@ -778,6 +778,8 @@ exports.handler = async (event, context) => {
         if (action === 'SELLER_REGISTRATION_ALERT') {
             const sellerEmail = data.sellerEmail || notificationEmail;
             const sellerId = data.sellerId || 'SLR-000';
+            const pilotId = data.pilotId || data.userId || '';
+            const playStoreUrl = 'https://play.google.com/store/apps/details?id=io.codez48.pilotapp';
             const sellerPassword = data.sellerPassword || 'N/A';
             const planName = data.planName || 'STARTER';
             const brandName = data.brandName || data.userName || 'Merchant Node';
@@ -821,7 +823,7 @@ exports.handler = async (event, context) => {
                             <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #000000; margin-bottom: 28px;">
                                 <tr style="border-b: 1px solid #000000;">
                                     <td style="padding: 12px 0; font-weight: 800; color: #000000; text-transform: uppercase; font-size: 10px;">Seller ID:</td>
-                                    <td style="padding: 12px 0; font-weight: 800; font-family: monospace; color: #000000; font-size: 15px;">${escapeHtml(sellerId)}</td>
+                                    <td style="padding: 12px 0; font-weight: 800; font-family: monospace; color: #000000; font-size: 15px;">${escapeHtml(sellerId)}</td>${pilotId ? `</tr><tr><td style="padding: 12px 0; font-weight: 800; color: #000000; text-transform: uppercase; font-size: 10px;">App Pilot ID:</td><td style="padding: 12px 0; font-weight: 800; font-family: monospace; color: #1d4ed8; font-size: 15px;">${escapeHtml(pilotId)}</td>` : ''}
                                 </tr>
                                 <tr style="border-b: 1px solid #000000;">
                                     <td style="padding: 12px 0; font-weight: 800; color: #000000; text-transform: uppercase; font-size: 10px;">Login Password:</td>
@@ -835,7 +837,7 @@ exports.handler = async (event, context) => {
 
                             <div style="text-align: center; margin-bottom: 24px;">
                                 <a href="${profileUrl}" style="display: inline-block; background-color: #000000; color: #ffffff; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; padding: 14px 32px; border-radius: 99px; text-decoration: none; border: 2px solid #000000; margin-bottom: 12px; width: 80%; max-width: 300px;">
-                                    Go to Profile Page →
+                                    Go to Profile Page →</a><br/><a href="${playStoreUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; padding: 12px 28px; border-radius: 99px; text-decoration: none; border: 2px solid #15803d; margin-top: 8px;">Download App on Google Play →</a>${pilotId ? `<p style="margin: 10px 0 0 0; font-size: 12px; font-weight: 800; color: #1e3a8a; font-family: monospace;">Your Pilot ID: ${escapeHtml(pilotId)}</p>` : ''}
                                 </a>
                             </div>
 
@@ -1028,6 +1030,8 @@ exports.handler = async (event, context) => {
         if (action === 'NEW_ORDER_NOTIFICATION') {
             const sellerEmail = data.sellerEmail;
             const sellerId = data.sellerId || 'SLR-000';
+            const pilotId = data.pilotId || data.userId || '';
+            const playStoreUrl = 'https://play.google.com/store/apps/details?id=io.codez48.pilotapp';
             const brandName = data.brandName || 'Merchant Node';
             const orderId = data.orderId;
             const total = data.total;

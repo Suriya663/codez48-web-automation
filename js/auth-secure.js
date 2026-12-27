@@ -215,7 +215,29 @@ export const activateNewNode = async (paymentId, isApproved = false, isDaily = f
     const prodDesc = document.getElementById('auth-products-desc').value.trim();
     const servDesc = document.getElementById('auth-services-desc').value.trim();
 
-    const sellerId = 'SLR-' + Math.floor(100000 + Math.random() * 900000);
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    let existingPilotId = '';
+    let existingSellerId = '';
+    try {
+        const linkSnap = await getDoc(doc(db, "email_pilot_links", cleanEmail));
+        if (linkSnap.exists()) {
+            const ld = linkSnap.data() || {};
+            if (ld.pilotId) existingPilotId = String(ld.pilotId).trim().toUpperCase();
+            if (ld.sellerId) existingSellerId = String(ld.sellerId).trim();
+        }
+        if (!existingSellerId) {
+            const exSellerSnap = await getDocs(query(collection(db, "sellers"), where("email", "==", cleanEmail)));
+            if (!exSellerSnap.empty) {
+                existingSellerId = exSellerSnap.docs[0].id;
+                if (!existingPilotId && exSellerSnap.docs[0].data().pilotId) {
+                    existingPilotId = String(exSellerSnap.docs[0].data().pilotId).trim().toUpperCase();
+                }
+            }
+        }
+    } catch (_) {}
+
+    const sellerId = existingSellerId || ('SLR-' + Math.floor(100000 + Math.random() * 900000));
+    const pilotId = existingPilotId || ('USR-CDZ48-W' + Math.floor(100000 + Math.random() * 900000));
     const assignedPass = isApproved ? rawPass : ('PASS-' + Math.floor(100000 + Math.random() * 900000));
     const refCode = sessionStorage.getItem('dev_referral_code');
     const dailyFee = selectedPlan === 'starter' ? 83 : 133;
@@ -244,6 +266,7 @@ export const activateNewNode = async (paymentId, isApproved = false, isDaily = f
 
     const nodeData = {
         sellerId,
+        pilotId,
         username,
         brand,
         productDescription: prodDesc,
@@ -271,8 +294,26 @@ export const activateNewNode = async (paymentId, isApproved = false, isDaily = f
 
     try {
         const targetColl = isApproved ? "sellers" : "seller_requests";
-        await setDoc(doc(db, targetColl, sellerId), nodeData);
+        await setDoc(doc(db, targetColl, sellerId), nodeData, { merge: true });
+        await setDoc(doc(db, "email_pilot_links", cleanEmail), {
+            email: cleanEmail,
+            pilotId,
+            sellerId,
+            verifiedLinked: true,
+            updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
+        await setDoc(doc(db, "pilot_users", pilotId.replace(/[^a-zA-Z0-9_-]/g, '_')), {
+            userId: pilotId,
+            pilotId,
+            sellerId,
+            email: cleanEmail,
+            userEmail: cleanEmail,
+            brand,
+            username,
+            updatedAt: new Date().toISOString()
+        }, { merge: true }).catch(() => {});
         localStorage.setItem('tori_seller_id', sellerId);
+        localStorage.setItem('codez48_pilot_id', pilotId);
         window.currentUser = { ...nodeData, uid: sellerId, isPending: !isApproved };
         updateNavUI(window.currentUser);
 
@@ -348,6 +389,7 @@ export const sendCredentialEmail = async (d, rP, amountPaid = 2500, isFreeTrial 
                 siteId: d.sellerId,
                 sellerEmail: d.email,
                 sellerId: d.sellerId,
+                pilotId: d.pilotId || '',
                 sellerPassword: rP,
                 planName: d.tier || 'starter',
                 brandName: d.brand || d.username || 'Merchant',
@@ -430,24 +472,61 @@ export const handleAuth = async () => {
             return;
         }
 
-        const isSellerId = loginInput.startsWith('SLR-');
+        const isSellerId = /^SLR-/i.test(loginInput);
         const queryField = isSellerId ? "sellerId" : "email";
+        const queryValue = isSellerId ? loginInput.toUpperCase() : loginInput.toLowerCase();
 
-        let q = query(collection(db, "sellers"), where(queryField, "==", loginInput));
+        let q = query(collection(db, "sellers"), where(queryField, "==", queryValue));
         let snap = await getDocs(q);
         let folder = 'sellers';
 
         if (snap.empty) {
-            q = query(collection(db, "seller_requests"), where(queryField, "==", loginInput));
+            q = query(collection(db, "seller_requests"), where(queryField, "==", queryValue));
             snap = await getDocs(q);
             folder = 'seller_requests';
         }
 
         if (!snap.empty) {
             const sellerData = snap.docs[0].data();
-            if (sellerData.password === passInput) {
+            const expectedPass = isSellerId ? sellerData.password : (sellerData.emailPassword || sellerData.password);
+            if (expectedPass === passInput || (!isSellerId && !sellerData.emailPassword)) {
                 const sId = snap.docs[0].id;
+                const targetEmail = String(sellerData.email || loginInput || '').trim().toLowerCase();
+                const otpRes = await fetch('/.netlify/functions/mobile-otp-auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'SEND_OTP', email: targetEmail, mode: 'login' })
+                });
+                const otpData = await otpRes.json().catch(() => ({}));
+                if (!otpRes.ok || otpData.ok === false) {
+                    alert(otpData.error || 'Could not send login OTP to your email.');
+                    return;
+                }
+                const enteredOtp = window.prompt(`A 6-digit login OTP has been sent to ${targetEmail}.\nPlease enter the OTP to complete login:`);
+                if (!enteredOtp || !enteredOtp.trim()) {
+                    alert('OTP verification cancelled.');
+                    return;
+                }
+                const verRes = await fetch('/.netlify/functions/mobile-otp-auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'VERIFY_OTP', email: targetEmail, otp: enteredOtp.trim() })
+                });
+                const verData = await verRes.json().catch(() => ({}));
+                if (!verRes.ok || verData.ok === false) {
+                    alert(verData.error || 'Invalid or expired OTP.');
+                    return;
+                }
+
+                // Store separate emailPassword if user logged in via email without one yet
+                if (!isSellerId && !sellerData.emailPassword && passInput) {
+                    try { await setDoc(doc(db, folder, sId), { emailPassword: passInput }, { merge: true }); } catch (_) {}
+                }
+
                 localStorage.setItem('tori_seller_id', sId);
+                if (sellerData.pilotId || verData.pilotId) {
+                    localStorage.setItem('codez48_pilot_id', sellerData.pilotId || verData.pilotId);
+                }
                 window.currentUser = { ...sellerData, uid: sId, id: sId, isPending: folder === 'seller_requests' };
                 updateNavUI(window.currentUser);
 
