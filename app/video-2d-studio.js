@@ -289,6 +289,8 @@
 
         const hasDog = /\b(dog|puppy|pet|buddy|max)\b|நாய்/i.test(raw);
         const hasRobot = /\b(robot|ai|bot|pilot)\b|ரோபோ/i.test(raw);
+        const hasCar = /\b(car|drive|driving|road|trip|ride|vehicle)\b|கார்|ஓட்டி/i.test(raw);
+        const hasHouse = /\b(house|home|building|street|city|town|village)\b|வீடு|பில்டிங்/i.test(raw);
         const c1 = { id: 'char_1', name: isTa ? 'ஆரவ்' : 'Aarav', type: 'human', color: '#2563eb', voice: cloudVoiceForCharacter('human', 0) };
         const c2 = hasDog
             ? { id: 'char_2', name: isTa ? 'பப்பி' : 'Buddy', type: 'dog', color: '#d97706', voice: cloudVoiceForCharacter('dog', 1) }
@@ -298,27 +300,31 @@
         const c3 = { id: 'char_3', name: isTa ? 'மாயா' : 'Maya', type: 'woman', color: '#e11d48', voice: cloudVoiceForCharacter('woman', 2) };
 
         const topic = raw.slice(0, 75);
+        const bg1 = hasCar || hasHouse ? 'neighborhood' : 'park';
+        const bg2 = hasCar ? 'city' : 'studio';
         if (isTa) {
             return {
                 title: 'Codez48 2D கதை',
                 language: 'ta-IN',
                 scenes: [
                     {
-                        bg: 'park',
+                        bg: bg1,
+                        driving: hasCar,
                         durationSec: 8.0,
-                        characters: [{ ...c1, x: 310, y: 565 }, { ...c2, x: 640, y: 575 }, { ...c3, x: 960, y: 565 }],
+                        characters: [{ ...c1, x: hasCar ? 480 : 310, y: 565 }, { ...c2, x: hasCar ? 890 : 640, y: 575 }, { ...c3, x: 1020, y: 565 }],
                         turns: [
-                            { speakerId: c1.id, text: `வணக்கம் நண்பர்களே! இன்று ${topic} பற்றி பார்ப்போம்.`, action: 'wave', startSec: 0.35, endSec: 3.8 },
-                            { speakerId: c2.id, text: 'வவ் வவ்! என் வால் ஆடுவதையும் கை அசைவையும் பாருங்கள்!', action: 'celebrate', startSec: 4.1, endSec: 7.5 }
+                            { speakerId: c1.id, text: `வணக்கம் நண்பர்களே! இன்று ${topic} பற்றி பார்ப்போம்.`, action: hasCar ? 'drive' : 'wave', startSec: 0.35, endSec: 3.8 },
+                            { speakerId: c2.id, text: 'வவ் வவ்! பின்னாடி வீடுகளும் காரும் சூப்பராக உள்ளது!', action: 'celebrate', startSec: 4.1, endSec: 7.5 }
                         ]
                     },
                     {
-                        bg: 'studio',
+                        bg: bg2,
+                        driving: hasCar,
                         durationSec: 8.0,
-                        characters: [{ ...c1, x: 320, y: 565 }, { ...c2, x: 645, y: 575 }, { ...c3, x: 955, y: 565 }],
+                        characters: [{ ...c1, x: hasCar ? 520 : 320, y: 565 }, { ...c2, x: hasCar ? 920 : 645, y: 575 }, { ...c3, x: 1030, y: 565 }],
                         turns: [
                             { speakerId: c3.id, text: 'ஒவ்வொரு கதாபாத்திரத்திற்கும் தனித்தனி குரலும் உதட்டசைவும் மிகத் துல்லியமாக உள்ளது!', action: 'point', startSec: 0.35, endSec: 4.0 },
-                            { speakerId: c1.id, text: 'சூப்பர்! இப்போது இந்த 2D வீடியோவை டவுன்லோட் செய்யலாம்.', action: 'thumbs_up', startSec: 4.3, endSec: 7.6 }
+                            { speakerId: c1.id, text: 'சூப்பர்! இப்போது இந்த 2D வீடியோவை டவுன்லோட் செய்யலாம்.', action: hasCar ? 'drive' : 'thumbs_up', startSec: 4.3, endSec: 7.6 }
                         ]
                     }
                 ]
@@ -330,21 +336,23 @@
             language: 'en-US',
             scenes: [
                 {
-                    bg: 'park',
+                    bg: bg1,
+                    driving: hasCar,
                     durationSec: 8.0,
-                    characters: [{ ...c1, x: 310, y: 565 }, { ...c2, x: 640, y: 575 }, { ...c3, x: 960, y: 565 }],
+                    characters: [{ ...c1, x: hasCar ? 480 : 310, y: 565 }, { ...c2, x: hasCar ? 890 : 640, y: 575 }, { ...c3, x: 1020, y: 565 }],
                     turns: [
-                        { speakerId: c1.id, text: `Hey everyone! Welcome to our 2D story about ${topic}.`, action: 'wave', startSec: 0.35, endSec: 3.8 },
-                        { speakerId: c2.id, text: 'Woof woof! Look at my tail wagging and paws moving!', action: 'celebrate', startSec: 4.1, endSec: 7.4 }
+                        { speakerId: c1.id, text: `Hey everyone! Welcome to our 2D story about ${topic}.`, action: hasCar ? 'drive' : 'wave', startSec: 0.35, endSec: 3.8 },
+                        { speakerId: c2.id, text: 'Woof woof! Look at the houses, buildings, and animation!', action: 'celebrate', startSec: 4.1, endSec: 7.4 }
                     ]
                 },
                 {
-                    bg: 'studio',
+                    bg: bg2,
+                    driving: hasCar,
                     durationSec: 8.0,
-                    characters: [{ ...c1, x: 320, y: 565 }, { ...c2, x: 645, y: 575 }, { ...c3, x: 955, y: 565 }],
+                    characters: [{ ...c1, x: hasCar ? 520 : 320, y: 565 }, { ...c2, x: hasCar ? 920 : 645, y: 575 }, { ...c3, x: 1030, y: 565 }],
                     turns: [
                         { speakerId: c3.id, text: 'Every character has accurate 2D bone poses, finger gestures, and real voice lip sync!', action: 'point', startSec: 0.35, endSec: 4.0 },
-                        { speakerId: c1.id, text: 'Awesome! You can watch or download this 2D video right now.', action: 'thumbs_up', startSec: 4.3, endSec: 7.6 }
+                        { speakerId: c1.id, text: 'Awesome! You can watch or download this 2D video right now.', action: hasCar ? 'drive' : 'thumbs_up', startSec: 4.3, endSec: 7.6 }
                     ]
                 }
             ]
@@ -361,9 +369,9 @@
                 ? 'The user gave a COMPLETE STORY. Structure it into 2-4 scenes preserving characters and dialogue.'
                 : 'The user gave a SHORT PROMPT. Write a complete 2-3 scene story with 2-3 distinct characters and timed dialogue turns.',
             'Character types: human, woman, kid, dog, cat, robot.',
-            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, idle.',
-            'Backgrounds: park, studio, city, sunset.',
-            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","scenes":[{"bg":"park","durationSec":7.5,"characters":[{"id":"char_1","name":"Aarav","type":"human","color":"#2563eb","x":340,"y":565}],"turns":[{"speakerId":"char_1","text":"Hello!","action":"wave","startSec":0.35,"endSec":3.4}]}]}'
+            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, idle.',
+            'Backgrounds: neighborhood, city, park, studio, sunset.',
+            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","scenes":[{"bg":"neighborhood","driving":false,"durationSec":7.5,"characters":[{"id":"char_1","name":"Aarav","type":"human","color":"#2563eb","x":340,"y":565}],"turns":[{"speakerId":"char_1","text":"Hello!","action":"wave","startSec":0.35,"endSec":3.4}]}]}'
         ].join('\n');
 
         try {
@@ -427,8 +435,10 @@
             });
 
             const maxEnd = turns.length ? Math.max(...turns.map(t => t.endSec)) : 4;
+            const hasDriveTurn = !!sc.driving || turns.some(t => t.action === 'drive');
             return {
-                bg: sc.bg || ['park', 'studio', 'city', 'sunset'][sIdx % 4],
+                bg: sc.bg || ['neighborhood', 'city', 'park', 'sunset'][sIdx % 4],
+                driving: hasDriveTurn,
                 durationSec: Math.max(Number(sc.durationSec) || 0, maxEnd + 0.45),
                 characters: chars,
                 turns
@@ -575,19 +585,52 @@
     // =========================================================================
     // REFINED 2D BONE RIGGING + 5-FINGER ARTICULATION + ACCURATE POSES
     // =========================================================================
-    function drawBackground(ctx, bgName, t) {
+    function draw2dHouse(ctx, x, y, w, h, wallColor, roofColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = wallColor; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
+        ctx.fillRect(0, -h, w, h); ctx.strokeRect(0, -h, w, h);
+        // Pitched roof + chimney
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(w * 0.72, -h - 46, 20, 34);
+        ctx.fillStyle = roofColor;
+        ctx.beginPath(); ctx.moveTo(-14, -h); ctx.lineTo(w / 2, -h - 58); ctx.lineTo(w + 14, -h); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Door & lit windows
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(w * 0.42, -58, 30, 58); ctx.strokeRect(w * 0.42, -58, 30, 58);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(16, -h + 24, 34, 30); ctx.strokeRect(16, -h + 24, 34, 30);
+        ctx.fillRect(w - 50, -h + 24, 34, 30); ctx.strokeRect(w - 50, -h + 24, 34, 30);
+        ctx.restore();
+    }
+
+    function draw2dTree(ctx, x, y, scale) {
+        ctx.save();
+        ctx.translate(x, y); ctx.scale(scale, scale);
+        ctx.fillStyle = '#78350f'; ctx.fillRect(-8, -55, 16, 55);
+        ctx.fillStyle = '#16a34a'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, -78, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(-22, -62, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(22, -62, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    function drawBackground(ctx, bgName, t, driving) {
         const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
         if (bgName === 'sunset') {
             g.addColorStop(0, '#1e1b4b'); g.addColorStop(0.55, '#db2777'); g.addColorStop(1, '#fb923c');
         } else if (bgName === 'studio') {
             g.addColorStop(0, '#0f172a'); g.addColorStop(0.65, '#1e293b'); g.addColorStop(1, '#334155');
         } else if (bgName === 'city') {
-            g.addColorStop(0, '#0ea5e9'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#e0f2fe');
+            g.addColorStop(0, '#0284c7'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#e0f2fe');
         } else {
             g.addColorStop(0, '#38bdf8'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#fef9c3');
         }
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        const scroll = driving ? (t * 170) : 0;
 
         if (bgName === 'studio') {
             ctx.save();
@@ -599,24 +642,162 @@
             ctx.restore();
             ctx.fillStyle = '#0f172a';
             ctx.fillRect(0, 540, CANVAS_W, 180);
-        } else {
-            ctx.fillStyle = 'rgba(254, 240, 138, 0.95)';
-            ctx.beginPath(); ctx.arc(1060, bgName === 'sunset' ? 270 : 115, 54, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.82)';
-            for (let i = 0; i < 3; i++) {
-                const cx = ((t * 16 + i * 430) % (CANVAS_W + 260)) - 130;
-                const cy = 92 + i * 44;
-                ctx.beginPath();
-                ctx.arc(cx, cy, 32, 0, Math.PI * 2);
-                ctx.arc(cx + 30, cy - 10, 38, 0, Math.PI * 2);
-                ctx.arc(cx + 64, cy, 28, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            ctx.fillStyle = bgName === 'city' ? '#475569' : '#22c55e';
-            ctx.fillRect(0, 540, CANVAS_W, 180);
-            ctx.fillStyle = bgName === 'city' ? '#64748b' : '#4ade80';
-            ctx.fillRect(0, 540, CANVAS_W, 12);
+            return;
         }
+
+        // Sun + Clouds
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.95)';
+        ctx.beginPath(); ctx.arc(1060, bgName === 'sunset' ? 270 : 115, 54, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.82)';
+        for (let i = 0; i < 3; i++) {
+            const cx = ((t * 16 + i * 430) % (CANVAS_W + 260)) - 130;
+            const cy = 92 + i * 44;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+            ctx.arc(cx + 30, cy - 10, 38, 0, Math.PI * 2);
+            ctx.arc(cx + 64, cy, 28, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Background Houses & Buildings (with parallax scroll when driving!)
+        if (bgName === 'city') {
+            const bldgs = [
+                { w: 120, h: 250, c: '#475569' }, { w: 140, h: 310, c: '#334155' },
+                { w: 110, h: 220, c: '#64748b' }, { w: 150, h: 280, c: '#1e293b' },
+                { w: 125, h: 240, c: '#475569' }, { w: 135, h: 295, c: '#334155' }
+            ];
+            for (let i = 0; i < bldgs.length; i++) {
+                const bx = (((i * 250 - scroll * 0.6) % 1500) + 1500) % 1500 - 150;
+                const b = bldgs[i];
+                ctx.fillStyle = b.c; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                ctx.fillRect(bx, 510 - b.h, b.w, b.h); ctx.strokeRect(bx, 510 - b.h, b.w, b.h);
+                ctx.fillStyle = '#fef08a';
+                for (let wy = 510 - b.h + 20; wy < 470; wy += 36) {
+                    for (let wx = bx + 18; wx < bx + b.w - 22; wx += 30) {
+                        ctx.fillRect(wx, wy, 16, 20);
+                    }
+                }
+            }
+        } else {
+            const houses = [
+                { w: 170, h: 125, wall: '#fef3c7', roof: '#dc2626' },
+                { w: 155, h: 115, wall: '#dbeafe', roof: '#2563eb' },
+                { w: 185, h: 135, wall: '#fce7f3', roof: '#db2777' },
+                { w: 165, h: 120, wall: '#dcfce7', roof: '#059669' }
+            ];
+            for (let i = 0; i < houses.length; i++) {
+                const hx = (((i * 380 - scroll * 0.7) % 1520) + 1520) % 1520 - 190;
+                const hs = houses[i];
+                draw2dHouse(ctx, hx, 510, hs.w, hs.h, hs.wall, hs.roof);
+                draw2dTree(ctx, hx + hs.w + 48, 510, 0.95);
+            }
+        }
+
+        // Sidewalk + Road
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 510, CANVAS_W, 38);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 548, CANVAS_W, 172);
+        // Moving dashed road lines
+        ctx.fillStyle = '#facc15';
+        for (let i = 0; i < 10; i++) {
+            const lx = (((i * 180 - scroll * 1.4) % 1800) + 1800) % 1800 - 120;
+            ctx.fillRect(lx, 622, 92, 10);
+        }
+    }
+
+    function draw2dCarAndDriver(ctx, ch, isSpeaking, activeTurn, localTime, t, showBones) {
+        const bounce = Math.sin(t * 14) * 2.2;
+        const carColor = ch.color || '#2563eb';
+        const skin = ch.skin || '#f3c6a5';
+
+        ctx.save();
+        ctx.translate(ch.x, ch.y + bounce);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath(); ctx.ellipse(0, 32 - bounce, 145, 16, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Driver (2D Bone-Rigged upper body inside open car window)
+        ctx.save();
+        ctx.translate(-12, -52);
+        // Torso
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-22, -40, 44, 48, 10); ctx.fill(); ctx.stroke();
+        // Head
+        ctx.save();
+        ctx.translate(0, -64);
+        ctx.rotate(isSpeaking ? Math.sin(t * 8) * 0.045 : Math.sin(t * 2.5) * 0.02);
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.ellipse(0, 0, 26, 28, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(0, -8, 27, Math.PI, Math.PI * 2); ctx.fill();
+        // Eyes + Lip-Sync
+        const blink = (t % 3.5) > 3.35;
+        [-8, 9].forEach(ex => {
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.ellipse(ex, -4, 5, blink ? 1 : 5.5, 0, 0, Math.PI * 2); ctx.fill();
+            if (!blink) { ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(ex + 1.5, -4, 2.5, 0, Math.PI * 2); ctx.fill(); }
+        });
+        const mouth = getMouthViseme(isSpeaking, activeTurn, localTime, t);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.ellipse(2, 11, mouth.widthX * 0.55, mouth.openY * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // Steering Arm + Hand
+        ctx.save();
+        ctx.translate(18, -28);
+        ctx.rotate(-0.75 + Math.sin(t * 4) * 0.08);
+        drawBoneSegment(ctx, 32, 12, 10, '#1e293b', showBones);
+        ctx.translate(0, 32);
+        drawArticulatedHand(ctx, skin, 'talk_gesture', t, false, showBones);
+        ctx.restore();
+        ctx.restore();
+
+        // Car Cabin + Roof + Windshield
+        ctx.fillStyle = carColor; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-125, -40); ctx.lineTo(-82, -96); ctx.lineTo(48, -96); ctx.lineTo(96, -40);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Open side window cutout
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(-70, -88); ctx.lineTo(38, -88); ctx.lineTo(76, -42); ctx.lineTo(-98, -42);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Car Main Body
+        ctx.fillStyle = carColor;
+        ctx.beginPath();
+        ctx.roundRect(-145, -42, 290, 56, 18);
+        ctx.fill(); ctx.stroke();
+
+        // Headlight + Tail light
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.roundRect(128, -28, 16, 18, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.roundRect(-144, -28, 12, 18, 4); ctx.fill(); ctx.stroke();
+
+        // Rotating 2D Wheels
+        [-84, 84].forEach(wx => {
+            ctx.save();
+            ctx.translate(wx, 14);
+            ctx.rotate(t * 9);
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#475569'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke();
+            ctx.restore();
+        });
+
+        ctx.fillStyle = isSpeaking ? 'rgba(37, 99, 235, 0.94)' : 'rgba(15, 23, 42, 0.72)';
+        ctx.beginPath(); ctx.roundRect(-48, -172, 96, 22, 11); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(ch.name, 0, -157);
+        ctx.restore();
     }
 
     function drawBoneSegment(ctx, len, w1, w2, color, showBones) {
@@ -1010,15 +1191,17 @@
             acc += scenes[i].durationSec;
         }
 
-        drawBackground(ctx, scene.bg, globalTime);
+        drawBackground(ctx, scene.bg, globalTime, !!scene.driving);
         const activeTurn = (scene.turns || []).find(tr => localTime >= tr.startSec && localTime <= tr.endSec) || null;
         const speakerChar = activeTurn ? scene.characters.find(c => c.id === activeTurn.speakerId) : null;
 
-        scene.characters.forEach((ch) => {
+        scene.characters.forEach((ch, ci) => {
             const isSpeaking = !!(activeTurn && activeTurn.speakerId === ch.id);
-            const action = isSpeaking ? (activeTurn.action || 'talk_gesture') : 'idle';
+            const action = isSpeaking ? (activeTurn.action || 'talk_gesture') : (scene.driving && ci === 0 ? 'drive' : 'idle');
             const lookDir = speakerChar && !isSpeaking ? Math.sign(speakerChar.x - ch.x) : 0;
-            if (ch.type === 'dog' || ch.type === 'cat') {
+            if (action === 'drive' && ch.type !== 'dog' && ch.type !== 'cat') {
+                draw2dCarAndDriver(ctx, ch, isSpeaking, activeTurn, localTime, globalTime, inst.showBones);
+            } else if (ch.type === 'dog' || ch.type === 'cat') {
                 drawQuadrupedCharacter(ctx, ch, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones);
             } else {
                 drawBipedCharacter(ctx, ch, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones, lookDir);
