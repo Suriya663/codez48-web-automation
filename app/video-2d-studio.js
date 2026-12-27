@@ -432,11 +432,12 @@
             '3) Varied Non-Repetitive Gestures & Emotions: for EACH turn, choose a distinct action, emotion ("happy"|"surprised"|"worried"|"angry"|"calm"|"excited"), handShape ("open"|"point"|"fist"|"wave"|"phone"|"thumbs_up"), armEnergy (0.4..1.4), and armAngleOffset (-0.6..0.6) so characters NEVER repeat the same robotic arm loop!',
             '4) Camera & Framing: for each turn, set "cameraFocus": "wide" | "speaker" | "phone" | "vehicle" (e.g. use "phone" to smoothly zoom in onto the phone screen when calling/typing, "vehicle" when driving).',
             '5) Grounded Stillness: characters with action "idle" stand firmly grounded without bouncing; only "walk", "celebrate", or "fly_fall" move vertically.',
-            'Character types: human, woman, kid, dog, cat, robot.',
+            'Character types: human, woman, kid, spiderman, dog, cat, robot.',
+            'Costume/outfit styles: casual, spiderman, detective, chef, doctor, formal.',
             'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, phone_call, phone_type, fly_fall, fallen, idle.',
             'Backgrounds: neighborhood, city, railway, park, studio, sunset.',
             'Optional scene vehicle: {"type":"car"|"train","color":"#dc2626","scale":0.95,"driverName":"Ravi","xStart":-220,"xEnd":610,"y":595,"impactSec":2.2}.',
-            'Each character: {"id":"char_1","name":"...","type":"human","color":"#2563eb","scale":0.95,"xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
+            'Each character: {"id":"char_1","name":"...","type":"human","costume":"casual","color":"#2563eb","scale":0.95,"xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"z":0,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
             'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","analysis":{"scaleNotes":"...","motionPlan":"..."},"scenes":[{"bg":"city","bgScrollMode":"none","vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","cameraFocus":"wide","emotion":"excited","handShape":"open","armEnergy":1.1,"armAngleOffset":0.2,"startSec":0.35,"endSec":3.4}]}]}'
         ].filter(Boolean).join('\n');
 
@@ -690,271 +691,188 @@
     // =========================================================================
     // REFINED 2D BONE RIGGING + 5-FINGER ARTICULATION + ACCURATE POSES
     // =========================================================================
-    function draw2dHouse(ctx, x, y, w, h, wallColor, roofColor) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.fillStyle = wallColor; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
-        ctx.fillRect(0, -h, w, h); ctx.strokeRect(0, -h, w, h);
-        // Pitched roof + chimney
-        ctx.fillStyle = '#991b1b';
-        ctx.fillRect(w * 0.72, -h - 46, 20, 34);
-        ctx.fillStyle = roofColor;
-        ctx.beginPath(); ctx.moveTo(-14, -h); ctx.lineTo(w / 2, -h - 58); ctx.lineTo(w + 14, -h); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-        // Door & lit windows
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(w * 0.42, -58, 30, 58); ctx.strokeRect(w * 0.42, -58, 30, 58);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(16, -h + 24, 34, 30); ctx.strokeRect(16, -h + 24, 34, 30);
-        ctx.fillRect(w - 50, -h + 24, 34, 30); ctx.strokeRect(w - 50, -h + 24, 34, 30);
-        ctx.restore();
+    // =========================================================================
+    // TRUE 3D PERSPECTIVE PROJECTION ENGINE (ALL SIDES / FACES + DEPTH SORT)
+    // =========================================================================
+    function project3D(wx, wy, wz, cam) {
+        const dx = wx - cam.x;
+        const dy = wy - cam.y;
+        const dz = wz - cam.z;
+        const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
+        const ry = dy * cosP - rz * sinP;
+        const fz = dy * sinP + rz * cosP;
+        const depth = Math.max(80, fz + cam.fov);
+        const s = cam.fov / depth;
+        return { x: CANVAS_W / 2 + rx * s, y: CANVAS_H / 2 + ry * s, s, depth };
     }
 
-    function draw2dTree(ctx, x, y, scale) {
-        ctx.save();
-        ctx.translate(x, y); ctx.scale(scale, scale);
-        ctx.fillStyle = '#78350f'; ctx.fillRect(-8, -55, 16, 55);
-        ctx.fillStyle = '#16a34a'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, -78, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.arc(-22, -62, 24, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(22, -62, 24, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+    function draw3DBox(ctx, cam, cx, cy, cz, w, h, d, colors) {
+        // 8 corners of the 3D box
+        const hw = w / 2, hh = h / 2, hd = d / 2;
+        const pts = [
+            project3D(cx - hw, cy - hh, cz - hd, cam), // 0: FTL
+            project3D(cx + hw, cy - hh, cz - hd, cam), // 1: FTR
+            project3D(cx + hw, cy + hh, cz - hd, cam), // 2: FBR
+            project3D(cx - hw, cy + hh, cz - hd, cam), // 3: FBL
+            project3D(cx - hw, cy - hh, cz + hd, cam), // 4: BTL
+            project3D(cx + hw, cy - hh, cz + hd, cam), // 5: BTR
+            project3D(cx + hw, cy + hh, cz + hd, cam), // 6: BBR
+            project3D(cx - hw, cy + hh, cz + hd, cam)  // 7: BBL
+        ];
+        const faces = [
+            { idx: [4, 5, 6, 7], col: colors.back || colors.side || '#334155' },
+            { idx: [0, 3, 7, 4], col: colors.left || colors.side || '#475569' },
+            { idx: [1, 5, 6, 2], col: colors.right || colors.side || '#1e293b' },
+            { idx: [0, 1, 5, 4], col: colors.top || '#64748b' },
+            { idx: [0, 1, 2, 3], col: colors.front || '#475569' }
+        ].map(f => {
+            const avgDepth = f.idx.reduce((a, i) => a + pts[i].depth, 0) / 4;
+            // Backface culling in 2D screen space (signed area)
+            const p0 = pts[f.idx[0]], p1 = pts[f.idx[1]], p2 = pts[f.idx[2]];
+            const cross = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
+            return { ...f, avgDepth, cross };
+        }).filter(f => f.cross > -5);
+
+        faces.sort((a, b) => b.avgDepth - a.avgDepth);
+        faces.forEach(f => {
+            ctx.fillStyle = f.col;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            f.idx.forEach((pi, k) => {
+                if (k === 0) ctx.moveTo(pts[pi].x, pts[pi].y);
+                else ctx.lineTo(pts[pi].x, pts[pi].y);
+            });
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        });
+        return pts;
     }
 
-    function drawBackground(ctx, bgName, t, driving) {
+    function draw3DBackground(ctx, bgName, t, driving, cam) {
         const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-        if (bgName === 'sunset') {
-            g.addColorStop(0, '#1e1b4b'); g.addColorStop(0.55, '#db2777'); g.addColorStop(1, '#fb923c');
-        } else if (bgName === 'studio') {
-            g.addColorStop(0, '#0f172a'); g.addColorStop(0.65, '#1e293b'); g.addColorStop(1, '#334155');
-        } else if (bgName === 'city') {
-            g.addColorStop(0, '#0284c7'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#e0f2fe');
-        } else {
-            g.addColorStop(0, '#38bdf8'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#fef9c3');
-        }
+        if (bgName === 'sunset') { g.addColorStop(0, '#1e1b4b'); g.addColorStop(0.55, '#db2777'); g.addColorStop(1, '#fb923c'); }
+        else if (bgName === 'studio') { g.addColorStop(0, '#0f172a'); g.addColorStop(0.65, '#1e293b'); g.addColorStop(1, '#334155'); }
+        else { g.addColorStop(0, '#0284c7'); g.addColorStop(0.6, '#bae6fd'); g.addColorStop(1, '#e0f2fe'); }
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
+        // 3D Ground Plane & Road
+        const pFL = project3D(-1400, 210, -250, cam);
+        const pFR = project3D(1400, 210, -250, cam);
+        const pBR = project3D(1400, 210, 950, cam);
+        const pBL = project3D(-1400, 210, 950, cam);
+        ctx.fillStyle = bgName === 'park' ? '#22c55e' : '#334155';
+        ctx.beginPath();
+        ctx.moveTo(pFL.x, pFL.y); ctx.lineTo(pFR.x, pFR.y); ctx.lineTo(pBR.x, pBR.y); ctx.lineTo(pBL.x, pBL.y);
+        ctx.closePath(); ctx.fill();
+
+        // Sidewalk strip in 3D
+        const sFL = project3D(-1400, 206, 120, cam);
+        const sFR = project3D(1400, 206, 120, cam);
+        const sBR = project3D(1400, 206, 360, cam);
+        const sBL = project3D(-1400, 206, 360, cam);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(sFL.x, sFL.y); ctx.lineTo(sFR.x, sFR.y); ctx.lineTo(sBR.x, sBR.y); ctx.lineTo(sBL.x, sBL.y);
+        ctx.closePath(); ctx.fill();
+
         const scroll = driving ? (t * 170) : 0;
-
-        if (bgName === 'studio') {
-            ctx.save();
-            ctx.globalAlpha = 0.14;
-            ctx.fillStyle = '#38bdf8';
-            ctx.beginPath(); ctx.moveTo(220, 0); ctx.lineTo(440, 560); ctx.lineTo(60, 560); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#a855f7';
-            ctx.beginPath(); ctx.moveTo(1040, 0); ctx.lineTo(1220, 560); ctx.lineTo(840, 560); ctx.closePath(); ctx.fill();
-            ctx.restore();
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(0, 540, CANVAS_W, 180);
-            return;
+        // Moving 3D road dashes
+        ctx.fillStyle = '#facc15';
+        for (let i = -4; i <= 5; i++) {
+            const rx = (((i * 220 - scroll * 1.4 + 1100) % 2200) + 2200) % 2200 - 1100;
+            const d1 = project3D(rx - 45, 208, -20, cam);
+            const d2 = project3D(rx + 45, 208, -20, cam);
+            const d3 = project3D(rx + 45, 208, 0, cam);
+            const d4 = project3D(rx - 45, 208, 0, cam);
+            ctx.beginPath(); ctx.moveTo(d1.x, d1.y); ctx.lineTo(d2.x, d2.y); ctx.lineTo(d3.x, d3.y); ctx.lineTo(d4.x, d4.y); ctx.fill();
         }
 
-        // Sun + Clouds
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.95)';
-        ctx.beginPath(); ctx.arc(1060, bgName === 'sunset' ? 270 : 115, 54, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.82)';
-        for (let i = 0; i < 3; i++) {
-            const cx = ((t * 16 + i * 430) % (CANVAS_W + 260)) - 130;
-            const cy = 92 + i * 44;
-            ctx.beginPath();
-            ctx.arc(cx, cy, 32, 0, Math.PI * 2);
-            ctx.arc(cx + 30, cy - 10, 38, 0, Math.PI * 2);
-            ctx.arc(cx + 64, cy, 28, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        // Background Houses & Buildings (with parallax scroll when driving!)
-        if (bgName === 'city') {
-            const bldgs = [
-                { w: 120, h: 250, c: '#475569' }, { w: 140, h: 310, c: '#334155' },
-                { w: 110, h: 220, c: '#64748b' }, { w: 150, h: 280, c: '#1e293b' },
-                { w: 125, h: 240, c: '#475569' }, { w: 135, h: 295, c: '#334155' }
+        // True 3D Multi-Face Buildings & Houses (Front + Left Side + Right Side + Roof!)
+        const bList = bgName === 'city'
+            ? [
+                { x: -520, w: 190, h: 310, d: 180, f: '#475569', l: '#334155', r: '#1e293b', top: '#64748b' },
+                { x: -220, w: 210, h: 380, d: 190, f: '#334155', l: '#1e293b', r: '#0f172a', top: '#475569' },
+                { x: 110, w: 200, h: 290, d: 180, f: '#64748b', l: '#475569', r: '#334155', top: '#94a3b8' },
+                { x: 430, w: 220, h: 350, d: 190, f: '#475569', l: '#334155', r: '#1e293b', top: '#64748b' }
+            ]
+            : [
+                { x: -460, w: 210, h: 175, d: 170, f: '#fef3c7', l: '#fde68a', r: '#f59e0b', top: '#dc2626' },
+                { x: -120, w: 195, h: 165, d: 160, f: '#dbeafe', l: '#bfdbfe', r: '#60a5fa', top: '#2563eb' },
+                { x: 240, w: 220, h: 185, d: 175, f: '#fce7f3', l: '#fbcfe8', r: '#f472b6', top: '#db2777' },
+                { x: 580, w: 200, h: 170, d: 165, f: '#dcfce7', l: '#bbf7d0', r: '#4ade80', top: '#059669' }
             ];
-            for (let i = 0; i < bldgs.length; i++) {
-                const bx = (((i * 250 - scroll * 0.6) % 1500) + 1500) % 1500 - 150;
-                const b = bldgs[i];
-                ctx.fillStyle = b.c; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
-                ctx.fillRect(bx, 510 - b.h, b.w, b.h); ctx.strokeRect(bx, 510 - b.h, b.w, b.h);
-                ctx.fillStyle = '#fef08a';
-                for (let wy = 510 - b.h + 20; wy < 470; wy += 36) {
-                    for (let wx = bx + 18; wx < bx + b.w - 22; wx += 30) {
-                        ctx.fillRect(wx, wy, 16, 20);
-                    }
+
+        const sortedB = bList.map((b, bi) => {
+            const bx = (((b.x - scroll * 0.6 + 800) % 1600) + 1600) % 1600 - 800;
+            const depth = project3D(bx, 206 - b.h / 2, 340, cam).depth;
+            return { ...b, bx, depth };
+        }).sort((a, b) => b.depth - a.depth);
+
+        sortedB.forEach(b => {
+            draw3DBox(ctx, cam, b.bx, 206 - b.h / 2, 340, b.w, b.h, b.d, {
+                front: b.f, left: b.l, right: b.r, top: b.top
+            });
+            // Lit 3D windows on Front face
+            ctx.fillStyle = '#fef08a';
+            for (let wy = 206 - b.h + 28; wy < 175; wy += 42) {
+                for (let wx = b.bx - b.w / 2 + 24; wx < b.bx + b.w / 2 - 24; wx += 44) {
+                    const p1 = project3D(wx, wy, 340 - b.d / 2 - 1, cam);
+                    const p2 = project3D(wx + 22, wy, 340 - b.d / 2 - 1, cam);
+                    const p3 = project3D(wx + 22, wy + 24, 340 - b.d / 2 - 1, cam);
+                    const p4 = project3D(wx, wy + 24, 340 - b.d / 2 - 1, cam);
+                    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.fill();
                 }
             }
-        } else {
-            const houses = [
-                { w: 170, h: 125, wall: '#fef3c7', roof: '#dc2626' },
-                { w: 155, h: 115, wall: '#dbeafe', roof: '#2563eb' },
-                { w: 185, h: 135, wall: '#fce7f3', roof: '#db2777' },
-                { w: 165, h: 120, wall: '#dcfce7', roof: '#059669' }
-            ];
-            for (let i = 0; i < houses.length; i++) {
-                const hx = (((i * 380 - scroll * 0.7) % 1520) + 1520) % 1520 - 190;
-                const hs = houses[i];
-                draw2dHouse(ctx, hx, 510, hs.w, hs.h, hs.wall, hs.roof);
-                draw2dTree(ctx, hx + hs.w + 48, 510, 0.95);
-            }
-        }
-
-        // Sidewalk + Road (or Railway Tracks)
-        if (bgName === 'railway') {
-            ctx.fillStyle = '#a3e635';
-            ctx.fillRect(0, 510, CANVAS_W, 45);
-            ctx.fillStyle = '#78350f';
-            ctx.fillRect(0, 555, CANVAS_W, 165);
-            ctx.fillStyle = '#451a03';
-            for (let i = 0; i < 24; i++) {
-                const tx = (((i * 70 - scroll) % 1680) + 1680) % 1680 - 60;
-                ctx.fillRect(tx, 560, 22, 34);
-            }
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(0, 564, CANVAS_W, 6);
-            ctx.fillRect(0, 586, CANVAS_W, 6);
-        } else {
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(0, 510, CANVAS_W, 38);
-            ctx.fillStyle = '#334155';
-            ctx.fillRect(0, 548, CANVAS_W, 172);
-            ctx.fillStyle = '#facc15';
-            for (let i = 0; i < 10; i++) {
-                const lx = (((i * 180 - scroll * 1.4) % 1800) + 1800) % 1800 - 120;
-                ctx.fillRect(lx, 622, 92, 10);
-            }
-        }
-    }
-
-    function draw2dTrain(ctx, x, y, color, driverName, t) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.fillRect(-240, 42, 480, 12);
-        // Passenger Coach
-        ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.roundRect(-240, -56, 220, 92, 10); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = color; ctx.fillRect(-240, -18, 220, 18);
-        ctx.fillStyle = '#bae6fd';
-        for (let wx = -220; wx <= -55; wx += 48) { ctx.fillRect(wx, -42, 34, 22); ctx.strokeRect(wx, -42, 34, 22); }
-        // Coupling
-        ctx.fillStyle = '#0f172a'; ctx.fillRect(-20, 6, 24, 8);
-        // Locomotive
-        ctx.fillStyle = color;
-        ctx.beginPath(); ctx.roundRect(4, -64, 230, 100, 14); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillRect(156, -48, 54, 34); ctx.strokeRect(156, -48, 54, 34);
-        // Driver silhouette inside train cab
-        ctx.fillStyle = '#f3c6a5';
-        ctx.beginPath(); ctx.arc(182, -28, 12, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath(); ctx.arc(232, 6, 10, 0, Math.PI * 2); ctx.fill();
-        // Wheels
-        [-205, -145, -55, 42, 112, 186].forEach(wx => {
-            ctx.save(); ctx.translate(wx, 38); ctx.rotate(t * 10);
-            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
-            ctx.restore();
         });
-        ctx.restore();
     }
 
-    function draw2dCarAndDriver(ctx, x, y, carColor, driverName, isSpeaking, activeTurn, localTime, t, isMoving) {
-        const bounce = isMoving ? Math.sin(t * 14) * 2.0 : 0;
-        const skin = '#f3c6a5';
-
+    function draw2dCarAndDriver(ctx, x, y, carColor, driverName, isSpeaking, activeTurn, localTime, t, isMoving, cam) {
+        // True 3D Car with Front, Side, Top, Interior + Occluded Driver!
+        const wx = x - CANVAS_W / 2;
+        const wz = 40;
+        const wy = 195 + (isMoving ? Math.sin(t * 14) * 2.0 : 0);
+        // 3D Lower Chassis
+        draw3DBox(ctx, cam, wx, wy - 24, wz, 260, 48, 110, {
+            front: carColor, left: '#1e3a8a', right: '#172554', top: carColor
+        });
+        // 3D Upper Cabin
+        draw3DBox(ctx, cam, wx - 16, wy - 68, wz, 145, 44, 96, {
+            front: 'rgba(186,230,253,0.45)', left: 'rgba(148,163,184,0.55)', right: 'rgba(100,116,139,0.6)', top: carColor
+        });
+        // Driver head & steering wheel projected inside 3D cabin
+        const dp = project3D(wx - 22, wy - 64, wz, cam);
         ctx.save();
-        ctx.translate(x, y + bounce);
-
-        // Ground shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.32)';
-        ctx.beginPath(); ctx.ellipse(0, 32 - bounce, 145, 16, 0, 0, Math.PI * 2); ctx.fill();
-
-        // 1. Interior Cabin Backdrop (darkened seat & roof liner behind driver)
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.moveTo(-115, -40); ctx.lineTo(-76, -90); ctx.lineTo(44, -90); ctx.lineTo(86, -40);
-        ctx.closePath();
-        ctx.fill();
-
-        // 2. Driver OCCLUDED INSIDE the car cabin (clipped to window area!)
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(-70, -86); ctx.lineTo(38, -86); ctx.lineTo(74, -40); ctx.lineTo(-94, -40);
-        ctx.closePath();
-        ctx.clip();
-
-        // Driver shoulders + head inside cabin
-        ctx.fillStyle = '#334155';
-        ctx.beginPath(); ctx.roundRect(-34, -56, 46, 30, 10); ctx.fill();
-        ctx.save();
-        ctx.translate(-12, -68);
-        ctx.rotate(isSpeaking ? Math.sin(t * 8) * 0.04 : 0);
-        ctx.fillStyle = skin; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.ellipse(0, 0, 16, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.translate(dp.x, dp.y);
+        ctx.scale(dp.s, dp.s);
+        ctx.fillStyle = '#f3c6a5'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(0, -6, 16.5, Math.PI, Math.PI * 2); ctx.fill();
-        // Eye & Lip-Sync inside car
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(6, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -5, 14.5, Math.PI, Math.PI * 2); ctx.fill();
         const mouth = getMouthViseme(isSpeaking, activeTurn, localTime, t);
         ctx.fillStyle = '#7f1d1d';
-        ctx.beginPath(); ctx.ellipse(6, 7, mouth.widthX * 0.35, mouth.openY * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(5, 6, mouth.widthX * 0.3, mouth.openY * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+        // Steering wheel
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(26, 8, 4, 11, 0.4, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
 
-        // Steering Wheel + Driver Arm & Hand gripping it!
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(28, -42); ctx.lineTo(42, -60); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(42, -60, 5, 13, 0.45, 0, Math.PI * 2); ctx.stroke();
-        // Driver arm reaching to steering wheel
-        ctx.strokeStyle = '#334155'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-4, -48); ctx.lineTo(20, -48); ctx.lineTo(36, -57); ctx.stroke();
-        ctx.fillStyle = skin;
-        ctx.beginPath(); ctx.arc(38, -58, 5.5, 0, Math.PI * 2); ctx.fill();
-        ctx.restore(); // end interior clip
-
-        // 3. Semi-transparent Glass Tint & Window Frame (creates realistic occlusion!)
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-70, -86); ctx.lineTo(38, -86); ctx.lineTo(74, -40); ctx.lineTo(-94, -40);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-
-        // Car Roof & Pillars
-        ctx.fillStyle = carColor;
-        ctx.beginPath();
-        ctx.moveTo(-125, -40); ctx.lineTo(-82, -96); ctx.lineTo(48, -96); ctx.lineTo(96, -40);
-        ctx.lineTo(74, -40); ctx.lineTo(38, -86); ctx.lineTo(-70, -86); ctx.lineTo(-94, -40);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-
-        // 4. Car Lower Body (fully occludes driver's lower body!)
-        ctx.fillStyle = carColor;
-        ctx.beginPath(); ctx.roundRect(-145, -42, 290, 56, 18); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath(); ctx.roundRect(128, -28, 16, 18, 5); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath(); ctx.roundRect(-144, -28, 12, 18, 4); ctx.fill(); ctx.stroke();
-
-        // Wheels
-        [-84, 84].forEach(wx => {
+        // 3D Wheels
+        [-82, 82].forEach(wOff => {
+            const wp = project3D(wx + wOff, wy + 2, wz - 56, cam);
             ctx.save();
-            ctx.translate(wx, 14);
+            ctx.translate(wp.x, wp.y);
+            ctx.scale(wp.s, wp.s);
             ctx.rotate(isMoving ? t * 11 : 0);
-            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#475569'; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke();
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
         });
-
-        if (driverName) {
-            ctx.fillStyle = isSpeaking ? 'rgba(37, 99, 235, 0.94)' : 'rgba(15, 23, 42, 0.72)';
-            ctx.beginPath(); ctx.roundRect(-48, -132, 96, 22, 11); ctx.fill();
-            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(driverName, 0, -117);
-        }
-        ctx.restore();
     }
 
     function drawBoneSegment(ctx, len, w1, w2, color, showBones) {
@@ -1051,9 +969,12 @@
         const scale = ch.scale || (ch.type === 'kid' ? 0.78 : 0.96);
         const isWoman = ch.type === 'woman';
         const isRobot = ch.type === 'robot';
-        const skin = isRobot ? '#cbd5e1' : (ch.skin || '#f3c6a5');
-        const shirt = ch.color || '#2563eb';
-        const pants = isRobot ? '#475569' : '#1e293b';
+        const isSpidey = ch.type === 'spiderman' || ch.costume === 'spiderman' || /spider/i.test(ch.name || '');
+        const isChef = ch.costume === 'chef' || /chef|cook|baker/i.test(ch.name || '');
+        const isDetective = ch.costume === 'detective' || /detective|inspect/i.test(ch.name || '');
+        const skin = isSpidey ? '#dc2626' : (isRobot ? '#cbd5e1' : (ch.skin || '#f3c6a5'));
+        const shirt = isSpidey ? '#dc2626' : (isChef ? '#f8fafc' : (isDetective ? '#78350f' : (ch.color || '#2563eb')));
+        const pants = isSpidey ? '#1d4ed8' : (isRobot ? '#475569' : '#1e293b');
         const hair = isWoman ? '#1e1b4b' : '#0f172a';
         const emotion = (isSpeaking && activeTurn && activeTurn.emotion) ? activeTurn.emotion : 'calm';
         const handShape = (isSpeaking && activeTurn && activeTurn.handShape) ? activeTurn.handShape : action;
@@ -1193,6 +1114,25 @@
             ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
             ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(0, -45); ctx.stroke();
             ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, -47, 5, 0, Math.PI * 2); ctx.fill();
+        } else if (isSpidey) {
+            // Spider-Man mask web lines & white angular eyes
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(0, -32); ctx.lineTo(0, 26); ctx.moveTo(-26, -4); ctx.lineTo(26, -4); ctx.stroke();
+            [-11, 11].forEach((ex, ei) => {
+                ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(ex - 7 * (ei === 0 ? 1 : -1), -11);
+                ctx.lineTo(ex + 5 * (ei === 0 ? 1 : -1), -5);
+                ctx.lineTo(ex - 2 * (ei === 0 ? 1 : -1), 0);
+                ctx.closePath(); ctx.fill(); ctx.stroke();
+            });
+        } else if (isChef) {
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.roundRect(-22, -52, 44, 24, 10); ctx.fill(); ctx.stroke();
+        } else if (isDetective) {
+            ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.ellipse(0, -24, 38, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.roundRect(-20, -44, 40, 20, 6); ctx.fill(); ctx.stroke();
         } else {
             ctx.fillStyle = hair;
             ctx.beginPath(); ctx.arc(0, -10, 30.5, Math.PI, Math.PI * 2); ctx.fill();
@@ -1370,27 +1310,27 @@
         const speakerChar = activeTurn ? scene.characters.find(c => c.id === activeTurn.speakerId) : null;
         const prog = clamp(localTime / Math.max(0.1, scene.durationSec), 0, 1);
 
-        // Smooth Cinematic Camera Zoom & Pan (zooms in on phone screen or speaker when requested!)
-        let targetZoom = 1.0, camX = CANVAS_W / 2, camY = CANVAS_H / 2;
+        // Smooth 3D Camera Orbit/Zoom/Pan (shows building left/right side faces dynamically!)
+        let targetCamX = 0, targetCamY = 0, targetCamZ = -580, targetYaw = Math.sin(globalTime * 0.25) * 0.08;
         if (activeTurn && activeTurn.cameraFocus === 'phone' && speakerChar) {
-            const sx = speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x;
-            const sy = speakerChar.yStart !== undefined ? speakerChar.yStart + (speakerChar.yEnd - speakerChar.yStart) * easeInOut(prog) : speakerChar.y;
-            targetZoom = 1.75; camX = sx + 20; camY = sy - 165;
+            const sx = (speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x) - CANVAS_W / 2;
+            targetCamX = sx + 25; targetCamY = -20; targetCamZ = -340; targetYaw = 0.05;
         } else if (activeTurn && activeTurn.cameraFocus === 'speaker' && speakerChar) {
-            const sx = speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x;
-            const sy = speakerChar.yStart !== undefined ? speakerChar.yStart + (speakerChar.yEnd - speakerChar.yStart) * easeInOut(prog) : speakerChar.y;
-            targetZoom = 1.32; camX = sx; camY = sy - 150;
+            const sx = (speakerChar.xStart !== undefined ? speakerChar.xStart + (speakerChar.xEnd - speakerChar.xStart) * easeInOut(prog) : speakerChar.x) - CANVAS_W / 2;
+            targetCamX = sx; targetCamY = -10; targetCamZ = -440; targetYaw = 0.04;
+        } else if (scene.vehicle) {
+            const v = scene.vehicle;
+            const moveP = v.impactSec ? clamp(localTime / Math.max(0.2, v.impactSec), 0, 1) : easeInOut(prog);
+            const vx = (v.xStart + (v.xEnd - v.xStart) * moveP) - CANVAS_W / 2;
+            targetCamX = vx * 0.35; targetYaw = clamp(-vx * 0.00035, -0.22, 0.22);
         }
-        inst.camZoom = inst.camZoom ? inst.camZoom + (targetZoom - inst.camZoom) * 0.12 : targetZoom;
-        inst.camX = inst.camX !== undefined ? inst.camX + (camX - inst.camX) * 0.12 : camX;
-        inst.camY = inst.camY !== undefined ? inst.camY + (camY - inst.camY) * 0.12 : camY;
+        inst.cX = inst.cX !== undefined ? inst.cX + (targetCamX - inst.cX) * 0.1 : targetCamX;
+        inst.cY = inst.cY !== undefined ? inst.cY + (targetCamY - inst.cY) * 0.1 : targetCamY;
+        inst.cZ = inst.cZ !== undefined ? inst.cZ + (targetCamZ - inst.cZ) * 0.1 : targetCamZ;
+        inst.cYaw = inst.cYaw !== undefined ? inst.cYaw + (targetYaw - inst.cYaw) * 0.1 : targetYaw;
+        const cam = { x: inst.cX, y: inst.cY, z: inst.cZ, yaw: inst.cYaw, pitch: 0.06, fov: 620 };
 
-        ctx.save();
-        ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
-        ctx.scale(inst.camZoom, inst.camZoom);
-        ctx.translate(-inst.camX, -inst.camY);
-
-        drawBackground(ctx, scene.bg, globalTime, !!scene.driving);
+        draw3DBackground(ctx, scene.bg, globalTime, !!scene.driving, cam);
 
         // Render Characters with Keyframe Trajectories & Impact/Fall Physics
         scene.characters.forEach((ch) => {
@@ -1411,7 +1351,9 @@
             }
 
             const lookDir = speakerChar && !isSpeaking ? Math.sign((speakerChar.xStart || speakerChar.x) - cx) : (ch.facing || 0);
-            const charState = { ...ch, x: cx, y: cy };
+            // Project character onto 3D ground plane so camera zoom/orbit moves them in 3D!
+            const cp = project3D(cx - CANVAS_W / 2, 206, Number(ch.z || 140), cam);
+            const charState = { ...ch, x: cp.x, y: cp.y, scale: (ch.scale || 0.96) * cp.s };
             ctx.save();
             if (rot !== 0) {
                 ctx.translate(cx, cy);
@@ -1434,12 +1376,11 @@
             const isMoving = Math.abs(v.xEnd - v.xStart) > 5 && (!v.impactSec || localTime < v.impactSec);
             const driverSpeaking = !!(activeTurn && speakerChar && speakerChar.name === v.driverName);
             if (v.type === 'train') {
-                draw2dTrain(ctx, vx, v.y || 530, v.color || '#1d4ed8', v.driverName, globalTime);
+                draw3DBox(ctx, cam, (vx - CANVAS_W / 2), 160, 40, 380, 90, 95, { front: v.color || '#1d4ed8', left: '#1e3a8a', right: '#0f172a', top: '#3b82f6' });
             } else {
-                draw2dCarAndDriver(ctx, vx, v.y || 595, v.color || '#dc2626', v.driverName, driverSpeaking, activeTurn, localTime, globalTime, isMoving);
+                draw2dCarAndDriver(ctx, vx, v.y || 595, v.color || '#dc2626', v.driverName, driverSpeaking, activeTurn, localTime, globalTime, isMoving, cam);
             }
         }
-        ctx.restore(); // end camera transform
 
         ctx.save();
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
