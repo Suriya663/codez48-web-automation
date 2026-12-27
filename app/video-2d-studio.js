@@ -289,42 +289,90 @@
 
         const hasDog = /\b(dog|puppy|pet|buddy|max)\b|நாய்/i.test(raw);
         const hasRobot = /\b(robot|ai|bot|pilot)\b|ரோபோ/i.test(raw);
-        const hasCar = /\b(car|drive|driving|road|trip|ride|vehicle)\b|கார்|ஓட்டி/i.test(raw);
+        const hasTrain = /\b(train|railway|rail|metro|locomotive)\b|ட்ரெயின்|ரயில்/i.test(raw);
+        const hasAccident = /\b(accident|hit|crash|knock|fly|fell|fall|pedestrian|ambulance|collide)\b|ஆக்சிடென்ட்|விட்டுட்டாரு|பறந்து|விழுந்து/i.test(raw);
+        const hasCar = hasAccident || /\b(car|drive|driving|road|trip|ride|vehicle)\b|கார்|ஓட்டி/i.test(raw);
         const hasHouse = /\b(house|home|building|street|city|town|village)\b|வீடு|பில்டிங்/i.test(raw);
+
         const c1 = { id: 'char_1', name: isTa ? 'ஆரவ்' : 'Aarav', type: 'human', color: '#2563eb', voice: cloudVoiceForCharacter('human', 0) };
-        const c2 = hasDog
-            ? { id: 'char_2', name: isTa ? 'பப்பி' : 'Buddy', type: 'dog', color: '#d97706', voice: cloudVoiceForCharacter('dog', 1) }
+        const c2 = { id: 'char_2', name: isTa ? 'மாயா' : 'Maya', type: 'woman', color: '#e11d48', voice: cloudVoiceForCharacter('woman', 1) };
+        const c3 = hasDog
+            ? { id: 'char_3', name: isTa ? 'பப்பி' : 'Buddy', type: 'dog', color: '#d97706', voice: cloudVoiceForCharacter('dog', 2) }
             : hasRobot
-                ? { id: 'char_2', name: 'PilotBot', type: 'robot', color: '#7c3aed', voice: cloudVoiceForCharacter('robot', 1) }
-                : { id: 'char_2', name: isTa ? 'பப்பி' : 'Buddy', type: 'dog', color: '#d97706', voice: cloudVoiceForCharacter('dog', 1) };
-        const c3 = { id: 'char_3', name: isTa ? 'மாயா' : 'Maya', type: 'woman', color: '#e11d48', voice: cloudVoiceForCharacter('woman', 2) };
+                ? { id: 'char_3', name: 'PilotBot', type: 'robot', color: '#7c3aed', voice: cloudVoiceForCharacter('robot', 2) }
+                : { id: 'char_3', name: isTa ? 'ரவி' : 'Ravi', type: 'human', color: '#059669', voice: cloudVoiceForCharacter('human', 2) };
 
         const topic = raw.slice(0, 75);
-        const bg1 = hasCar || hasHouse ? 'neighborhood' : 'park';
-        const bg2 = hasCar ? 'city' : 'studio';
-        if (isTa) {
+        const bg1 = hasTrain ? 'railway' : (hasCar || hasHouse ? 'neighborhood' : 'park');
+        const bg2 = hasTrain ? 'railway' : (hasCar ? 'city' : 'studio');
+
+        if (hasAccident) {
             return {
-                title: 'Codez48 2D கதை',
-                language: 'ta-IN',
+                title: isTa ? 'சாலை விபத்து & பாதுகாப்பு கதை' : 'Road Safety 2D Story',
+                language: lang,
                 scenes: [
                     {
-                        bg: bg1,
-                        driving: hasCar,
-                        durationSec: 8.0,
-                        characters: [{ ...c1, x: hasCar ? 480 : 310, y: 565 }, { ...c2, x: hasCar ? 890 : 640, y: 575 }, { ...c3, x: 1020, y: 565 }],
+                        bg: 'city',
+                        driving: false,
+                        durationSec: 5.5,
+                        characters: [
+                            { ...c1, xStart: 700, xEnd: 700, yStart: 565, yEnd: 565, facing: 1 },
+                            { ...c2, xStart: 880, xEnd: 880, yStart: 565, yEnd: 565, facing: -1 }
+                        ],
                         turns: [
-                            { speakerId: c1.id, text: `வணக்கம் நண்பர்களே! இன்று ${topic} பற்றி பார்ப்போம்.`, action: hasCar ? 'drive' : 'wave', startSec: 0.35, endSec: 3.8 },
-                            { speakerId: c2.id, text: 'வவ் வவ்! பின்னாடி வீடுகளும் காரும் சூப்பராக உள்ளது!', action: 'celebrate', startSec: 4.1, endSec: 7.5 }
+                            { speakerId: c1.id, text: isTa ? 'வணக்கம் மாயா, நாம் சாலையோரம் கவனமாகப் பேசுவோம்.' : 'Hey Maya, let us be careful near the street while we talk.', action: 'talk_gesture', startSec: 0.3, endSec: 2.7 },
+                            { speakerId: c2.id, text: isTa ? 'ஆமாம் ஆரவ், அதோ வேகமாக ஒரு கார் வருகிறது!' : 'Yes Aarav, wait—look out, a car is coming fast!', action: 'point', startSec: 2.9, endSec: 5.1 }
                         ]
                     },
                     {
-                        bg: bg2,
-                        driving: hasCar,
-                        durationSec: 8.0,
-                        characters: [{ ...c1, x: hasCar ? 520 : 320, y: 565 }, { ...c2, x: hasCar ? 920 : 645, y: 575 }, { ...c3, x: 1030, y: 565 }],
+                        bg: 'city',
+                        driving: false,
+                        durationSec: 5.6,
+                        vehicle: { type: 'car', color: '#dc2626', driverName: c3.name, xStart: -220, xEnd: 610, y: 595, impactSec: 2.2 },
+                        characters: [
+                            { ...c1, xStart: 690, xEnd: 920, yStart: 565, yEnd: 585, facing: -1, impactSec: 2.2, hitAction: 'fly_fall' },
+                            { ...c2, xStart: 960, xEnd: 990, yStart: 565, yEnd: 565, facing: -1 }
+                        ],
                         turns: [
-                            { speakerId: c3.id, text: 'ஒவ்வொரு கதாபாத்திரத்திற்கும் தனித்தனி குரலும் உதட்டசைவும் மிகத் துல்லியமாக உள்ளது!', action: 'point', startSec: 0.35, endSec: 4.0 },
-                            { speakerId: c1.id, text: 'சூப்பர்! இப்போது இந்த 2D வீடியோவை டவுன்லோட் செய்யலாம்.', action: hasCar ? 'drive' : 'thumbs_up', startSec: 4.3, endSec: 7.6 }
+                            { speakerId: c3.id, text: isTa ? 'அச்சச்சோ! பிரேக் பிடிக்க முடியவில்லை, தள்ளுங்கள்!' : 'Oh no! Look out, I cannot stop in time!', action: 'drive', startSec: 0.3, endSec: 2.6 },
+                            { speakerId: c1.id, text: isTa ? 'ஆஆ! கீழே விழுந்துவிட்டேன்!' : 'Whoa! Watch out—I fell down!', action: 'fly_fall', startSec: 2.6, endSec: 5.2 }
+                        ]
+                    },
+                    {
+                        bg: 'city',
+                        driving: false,
+                        durationSec: 7.4,
+                        vehicle: { type: 'car', color: '#dc2626', driverName: c3.name, xStart: 610, xEnd: 610, y: 595 },
+                        characters: [
+                            { ...c1, xStart: 920, xEnd: 920, yStart: 585, yEnd: 585, facing: -1, defaultAction: 'fallen' },
+                            { ...c2, xStart: 990, xEnd: 820, yStart: 565, yEnd: 565, facing: -1 }
+                        ],
+                        turns: [
+                            { speakerId: c3.id, text: isTa ? 'அச்சச்சோ! இப்போது என்ன பண்ணலாம்?' : 'Oh no! He is injured—what should we do right now?', action: 'talk_gesture', startSec: 0.3, endSec: 3.1 },
+                            { speakerId: c2.id, text: isTa ? 'உடனே 108-க்கு போன் செய்கிறேன்! ஹலோ 108, இங்கே கார் விபத்தில் ஒருவருக்கு அடிபட்டுவிட்டது, உடனே வாருங்கள்!' : 'I am calling 108 right now! Hello 108, a pedestrian was hit by a car and is injured—please send an ambulance immediately!', action: 'phone_call', startSec: 3.4, endSec: 7.1 }
+                        ]
+                    }
+                ]
+            };
+        }
+
+        if (hasTrain) {
+            return {
+                title: isTa ? '2D ரயில் பயணக் கதை' : '2D Train Journey Story',
+                language: lang,
+                scenes: [
+                    {
+                        bg: 'railway',
+                        driving: true,
+                        durationSec: 7.5,
+                        vehicle: { type: 'train', color: '#1d4ed8', driverName: c1.name, xStart: -480, xEnd: 1520, y: 530 },
+                        characters: [
+                            { ...c2, xStart: 880, xEnd: 880, yStart: 585, yEnd: 585, facing: -1 },
+                            ...(hasDog ? [{ ...c3, xStart: 1020, xEnd: 1020, yStart: 592, yEnd: 592, facing: -1 }] : [])
+                        ],
+                        turns: [
+                            { speakerId: c1.id, text: isTa ? 'எக்ஸ்பிரஸ் ரயில் புறப்பட்டுவிட்டது! அனைவருக்கும் வணக்கம்!' : 'All aboard! Our 2D express train is rolling past the city!', action: 'wave', startSec: 0.35, endSec: 3.7 },
+                            { speakerId: c2.id, text: isTa ? 'பாருங்கள், ரயில் எவ்வளவு வேகமாகச் செல்கிறது!' : 'Look at the train gliding along the tracks!', action: 'point', startSec: 4.0, endSec: 7.1 }
                         ]
                     }
                 ]
@@ -332,27 +380,33 @@
         }
 
         return {
-            title: 'Codez48 2D Story',
-            language: 'en-US',
+            title: isTa ? 'Codez48 2D கதை' : 'Codez48 2D Story',
+            language: lang,
             scenes: [
                 {
                     bg: bg1,
                     driving: hasCar,
                     durationSec: 8.0,
-                    characters: [{ ...c1, x: hasCar ? 480 : 310, y: 565 }, { ...c2, x: hasCar ? 890 : 640, y: 575 }, { ...c3, x: 1020, y: 565 }],
+                    vehicle: hasCar ? { type: 'car', color: '#2563eb', driverName: c1.name, xStart: 180, xEnd: 760, y: 595 } : null,
+                    characters: hasCar
+                        ? [{ ...c2, xStart: 980, xEnd: 980, yStart: 535, yEnd: 535, facing: -1 }, ...(hasDog ? [{ ...c3, xStart: 1110, xEnd: 1110, yStart: 540, yEnd: 540, facing: -1 }] : [])]
+                        : [{ ...c1, xStart: 320, xEnd: 360, yStart: 565, yEnd: 565, facing: 1 }, { ...c2, xStart: 640, xEnd: 640, yStart: 565, yEnd: 565, facing: -1 }, { ...c3, xStart: 940, xEnd: 900, yStart: 565, yEnd: 565, facing: -1 }],
                     turns: [
-                        { speakerId: c1.id, text: `Hey everyone! Welcome to our 2D story about ${topic}.`, action: hasCar ? 'drive' : 'wave', startSec: 0.35, endSec: 3.8 },
-                        { speakerId: c2.id, text: 'Woof woof! Look at the houses, buildings, and animation!', action: 'celebrate', startSec: 4.1, endSec: 7.4 }
+                        { speakerId: c1.id, text: isTa ? `வணக்கம் நண்பர்களே! இன்று ${topic} பற்றி பார்ப்போம்.` : `Hey everyone! Welcome to our 2D story about ${topic}.`, action: hasCar ? 'drive' : 'wave', startSec: 0.35, endSec: 3.8 },
+                        { speakerId: c2.id, text: isTa ? 'வாவ்! பின்புல வீடுகளும் காட்சிகளும் மிகத் துல்லியமாக உள்ளன!' : 'Look at the houses, buildings, and smooth 2D animation!', action: 'celebrate', startSec: 4.1, endSec: 7.5 }
                     ]
                 },
                 {
                     bg: bg2,
                     driving: hasCar,
                     durationSec: 8.0,
-                    characters: [{ ...c1, x: hasCar ? 520 : 320, y: 565 }, { ...c2, x: hasCar ? 920 : 645, y: 575 }, { ...c3, x: 1030, y: 565 }],
+                    vehicle: hasCar ? { type: 'car', color: '#2563eb', driverName: c1.name, xStart: 220, xEnd: 880, y: 595 } : null,
+                    characters: hasCar
+                        ? [{ ...c2, xStart: 1020, xEnd: 1020, yStart: 535, yEnd: 535, facing: -1 }]
+                        : [{ ...c1, xStart: 340, xEnd: 340, yStart: 565, yEnd: 565, facing: 1 }, { ...c2, xStart: 645, xEnd: 645, yStart: 565, yEnd: 565, facing: -1 }, { ...c3, xStart: 945, xEnd: 945, yStart: 565, yEnd: 565, facing: -1 }],
                     turns: [
-                        { speakerId: c3.id, text: 'Every character has accurate 2D bone poses, finger gestures, and real voice lip sync!', action: 'point', startSec: 0.35, endSec: 4.0 },
-                        { speakerId: c1.id, text: 'Awesome! You can watch or download this 2D video right now.', action: hasCar ? 'drive' : 'thumbs_up', startSec: 4.3, endSec: 7.6 }
+                        { speakerId: c2.id, text: isTa ? 'ஒவ்வொரு கதாபாத்திரத்திற்கும் தனித்தனி குரலும் உதட்டசைவும் உள்ளது!' : 'Every character has accurate 2D poses, steering interaction, and real voice lip sync!', action: 'point', startSec: 0.35, endSec: 4.0 },
+                        { speakerId: c1.id, text: isTa ? 'சூப்பர்! இப்போது இந்த 2D வீடியோவை டவுன்லோட் செய்யலாம்.' : 'Awesome! You can watch or download this 2D video right now.', action: hasCar ? 'drive' : 'thumbs_up', startSec: 4.3, endSec: 7.6 }
                     ]
                 }
             ]
@@ -366,27 +420,38 @@
             'You are a 2D Animation Director.',
             `Language: ${lang === 'ta-IN' ? 'Tamil' : lang === 'hi-IN' ? 'Hindi' : 'English'} (DEFAULT to English unless another language is requested).`,
             complete
-                ? 'The user gave a COMPLETE STORY. Structure it into 2-4 scenes preserving characters and dialogue.'
-                : 'The user gave a SHORT PROMPT. Write a complete 2-3 scene story with 2-3 distinct characters and timed dialogue turns.',
+                ? 'The user gave a COMPLETE STORY. Structure it into 2-4 scenes preserving EVERY character, action, vehicle, and dialogue beat.'
+                : 'The user gave a PROMPT. Write a complete, faithful 3-scene story strictly matching the prompt with distinct characters, accurate positions/trajectories, and timed dialogue turns.',
             'Character types: human, woman, kid, dog, cat, robot.',
-            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, idle.',
-            'Backgrounds: neighborhood, city, park, studio, sunset.',
-            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","scenes":[{"bg":"neighborhood","driving":false,"durationSec":7.5,"characters":[{"id":"char_1","name":"Aarav","type":"human","color":"#2563eb","x":340,"y":565}],"turns":[{"speakerId":"char_1","text":"Hello!","action":"wave","startSec":0.35,"endSec":3.4}]}]}'
+            'Actions: wave, point, talk_gesture, thumbs_up, celebrate, walk, drive, phone_call, fly_fall, fallen, idle.',
+            'Backgrounds: neighborhood, city, railway, park, studio, sunset.',
+            'Optional scene vehicle: {"type":"car"|"train","color":"#dc2626","driverName":"Ravi","xStart":-220,"xEnd":610,"y":595,"impactSec":2.2}.',
+            'Each character has: {"id":"char_1","name":"...","type":"human","color":"#2563eb","xStart":340,"xEnd":340,"yStart":565,"yEnd":565,"facing":1,"impactSec":null,"defaultAction":"idle"}.',
+            'Return ONLY valid JSON: {"title":"...","language":"' + lang + '","scenes":[{"bg":"city","driving":false,"vehicle":null,"durationSec":7.5,"characters":[...],"turns":[{"speakerId":"char_1","text":"...","action":"talk_gesture","startSec":0.35,"endSec":3.4}]}]}'
         ].join('\n');
 
         try {
             const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 9000);
+            const timer = setTimeout(() => ctrl.abort(), 35000);
             const res = await fetch(AI_ENDPOINT, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 signal: ctrl.signal,
-                body: JSON.stringify({ prompt: `User input:\n${promptText}\n\n${sysInstruction}`, history: [] })
+                body: JSON.stringify({
+                    plainMarkdown: true,
+                    messages: [
+                        { role: 'system', content: sysInstruction },
+                        { role: 'user', content: promptText }
+                    ],
+                    projectId: `v2d_${Date.now()}`
+                })
             });
             clearTimeout(timer);
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
-            const raw = String(data.reply || data.response || data.text || data.answer || '');
+            const raw = data.sections && Array.isArray(data.sections)
+                ? data.sections.map(s => `${s.body || s.content || ''}`.trim()).filter(Boolean).join('\n')
+                : String(data.content || data.answer || data.message || data.reply || data.response || data.text || '');
             const m = raw.match(/\{[\s\S]*\}/);
             if (!m) throw new Error('No JSON');
             const parsed = JSON.parse(m[0]);
@@ -439,8 +504,16 @@
             return {
                 bg: sc.bg || ['neighborhood', 'city', 'park', 'sunset'][sIdx % 4],
                 driving: hasDriveTurn,
+                vehicle: sc.vehicle || null,
                 durationSec: Math.max(Number(sc.durationSec) || 0, maxEnd + 0.45),
-                characters: chars,
+                characters: chars.map(c => ({
+                    ...c,
+                    xStart: c.xStart !== undefined ? Number(c.xStart) : c.x,
+                    xEnd: c.xEnd !== undefined ? Number(c.xEnd) : c.x,
+                    yStart: c.yStart !== undefined ? Number(c.yStart) : c.y,
+                    yEnd: c.yEnd !== undefined ? Number(c.yEnd) : c.y,
+                    facing: c.facing || 1
+                })),
                 turns
             };
         });
@@ -693,110 +766,162 @@
             }
         }
 
-        // Sidewalk + Road
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(0, 510, CANVAS_W, 38);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(0, 548, CANVAS_W, 172);
-        // Moving dashed road lines
-        ctx.fillStyle = '#facc15';
-        for (let i = 0; i < 10; i++) {
-            const lx = (((i * 180 - scroll * 1.4) % 1800) + 1800) % 1800 - 120;
-            ctx.fillRect(lx, 622, 92, 10);
+        // Sidewalk + Road (or Railway Tracks)
+        if (bgName === 'railway') {
+            ctx.fillStyle = '#a3e635';
+            ctx.fillRect(0, 510, CANVAS_W, 45);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(0, 555, CANVAS_W, 165);
+            ctx.fillStyle = '#451a03';
+            for (let i = 0; i < 24; i++) {
+                const tx = (((i * 70 - scroll) % 1680) + 1680) % 1680 - 60;
+                ctx.fillRect(tx, 560, 22, 34);
+            }
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(0, 564, CANVAS_W, 6);
+            ctx.fillRect(0, 586, CANVAS_W, 6);
+        } else {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(0, 510, CANVAS_W, 38);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(0, 548, CANVAS_W, 172);
+            ctx.fillStyle = '#facc15';
+            for (let i = 0; i < 10; i++) {
+                const lx = (((i * 180 - scroll * 1.4) % 1800) + 1800) % 1800 - 120;
+                ctx.fillRect(lx, 622, 92, 10);
+            }
         }
     }
 
-    function draw2dCarAndDriver(ctx, ch, isSpeaking, activeTurn, localTime, t, showBones) {
-        const bounce = Math.sin(t * 14) * 2.2;
-        const carColor = ch.color || '#2563eb';
-        const skin = ch.skin || '#f3c6a5';
+    function draw2dTrain(ctx, x, y, color, driverName, t) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillRect(-240, 42, 480, 12);
+        // Passenger Coach
+        ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(-240, -56, 220, 92, 10); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = color; ctx.fillRect(-240, -18, 220, 18);
+        ctx.fillStyle = '#bae6fd';
+        for (let wx = -220; wx <= -55; wx += 48) { ctx.fillRect(wx, -42, 34, 22); ctx.strokeRect(wx, -42, 34, 22); }
+        // Coupling
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(-20, 6, 24, 8);
+        // Locomotive
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(4, -64, 230, 100, 14); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(156, -48, 54, 34); ctx.strokeRect(156, -48, 54, 34);
+        // Driver silhouette inside train cab
+        ctx.fillStyle = '#f3c6a5';
+        ctx.beginPath(); ctx.arc(182, -28, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(232, 6, 10, 0, Math.PI * 2); ctx.fill();
+        // Wheels
+        [-205, -145, -55, 42, 112, 186].forEach(wx => {
+            ctx.save(); ctx.translate(wx, 38); ctx.rotate(t * 10);
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        });
+        ctx.restore();
+    }
+
+    function draw2dCarAndDriver(ctx, x, y, carColor, driverName, isSpeaking, activeTurn, localTime, t, isMoving) {
+        const bounce = isMoving ? Math.sin(t * 14) * 2.0 : 0;
+        const skin = '#f3c6a5';
 
         ctx.save();
-        ctx.translate(ch.x, ch.y + bounce);
+        ctx.translate(x, y + bounce);
 
         // Ground shadow
         ctx.fillStyle = 'rgba(0,0,0,0.32)';
         ctx.beginPath(); ctx.ellipse(0, 32 - bounce, 145, 16, 0, 0, Math.PI * 2); ctx.fill();
 
-        // Driver (2D Bone-Rigged upper body inside open car window)
+        // 1. Interior Cabin Backdrop (darkened seat & roof liner behind driver)
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-115, -40); ctx.lineTo(-76, -90); ctx.lineTo(44, -90); ctx.lineTo(86, -40);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Driver OCCLUDED INSIDE the car cabin (clipped to window area!)
         ctx.save();
-        ctx.translate(-12, -52);
-        // Torso
-        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(-22, -40, 44, 48, 10); ctx.fill(); ctx.stroke();
-        // Head
+        ctx.beginPath();
+        ctx.moveTo(-70, -86); ctx.lineTo(38, -86); ctx.lineTo(74, -40); ctx.lineTo(-94, -40);
+        ctx.closePath();
+        ctx.clip();
+
+        // Driver shoulders + head inside cabin
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.roundRect(-34, -56, 46, 30, 10); ctx.fill();
         ctx.save();
-        ctx.translate(0, -64);
-        ctx.rotate(isSpeaking ? Math.sin(t * 8) * 0.045 : Math.sin(t * 2.5) * 0.02);
-        ctx.fillStyle = skin;
-        ctx.beginPath(); ctx.ellipse(0, 0, 26, 28, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.translate(-12, -68);
+        ctx.rotate(isSpeaking ? Math.sin(t * 8) * 0.04 : 0);
+        ctx.fillStyle = skin; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(0, 0, 16, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(0, -8, 27, Math.PI, Math.PI * 2); ctx.fill();
-        // Eyes + Lip-Sync
-        const blink = (t % 3.5) > 3.35;
-        [-8, 9].forEach(ex => {
-            ctx.fillStyle = '#fff';
-            ctx.beginPath(); ctx.ellipse(ex, -4, 5, blink ? 1 : 5.5, 0, 0, Math.PI * 2); ctx.fill();
-            if (!blink) { ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(ex + 1.5, -4, 2.5, 0, Math.PI * 2); ctx.fill(); }
-        });
+        ctx.beginPath(); ctx.arc(0, -6, 16.5, Math.PI, Math.PI * 2); ctx.fill();
+        // Eye & Lip-Sync inside car
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(6, -3, 2.2, 0, Math.PI * 2); ctx.fill();
         const mouth = getMouthViseme(isSpeaking, activeTurn, localTime, t);
         ctx.fillStyle = '#7f1d1d';
-        ctx.beginPath(); ctx.ellipse(2, 11, mouth.widthX * 0.55, mouth.openY * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-        // Steering Arm + Hand
-        ctx.save();
-        ctx.translate(18, -28);
-        ctx.rotate(-0.75 + Math.sin(t * 4) * 0.08);
-        drawBoneSegment(ctx, 32, 12, 10, '#1e293b', showBones);
-        ctx.translate(0, 32);
-        drawArticulatedHand(ctx, skin, 'talk_gesture', t, false, showBones);
-        ctx.restore();
+        ctx.beginPath(); ctx.ellipse(6, 7, mouth.widthX * 0.35, mouth.openY * 0.35, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
-        // Car Cabin + Roof + Windshield
-        ctx.fillStyle = carColor; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+        // Steering Wheel + Driver Arm & Hand gripping it!
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(28, -42); ctx.lineTo(42, -60); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(42, -60, 5, 13, 0.45, 0, Math.PI * 2); ctx.stroke();
+        // Driver arm reaching to steering wheel
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-4, -48); ctx.lineTo(20, -48); ctx.lineTo(36, -57); ctx.stroke();
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(38, -58, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); // end interior clip
+
+        // 3. Semi-transparent Glass Tint & Window Frame (creates realistic occlusion!)
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-125, -40); ctx.lineTo(-82, -96); ctx.lineTo(48, -96); ctx.lineTo(96, -40);
+        ctx.moveTo(-70, -86); ctx.lineTo(38, -86); ctx.lineTo(74, -40); ctx.lineTo(-94, -40);
         ctx.closePath();
         ctx.fill(); ctx.stroke();
 
-        // Open side window cutout
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
-        ctx.beginPath();
-        ctx.moveTo(-70, -88); ctx.lineTo(38, -88); ctx.lineTo(76, -42); ctx.lineTo(-98, -42);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-
-        // Car Main Body
+        // Car Roof & Pillars
         ctx.fillStyle = carColor;
         ctx.beginPath();
-        ctx.roundRect(-145, -42, 290, 56, 18);
+        ctx.moveTo(-125, -40); ctx.lineTo(-82, -96); ctx.lineTo(48, -96); ctx.lineTo(96, -40);
+        ctx.lineTo(74, -40); ctx.lineTo(38, -86); ctx.lineTo(-70, -86); ctx.lineTo(-94, -40);
+        ctx.closePath();
         ctx.fill(); ctx.stroke();
 
-        // Headlight + Tail light
+        // 4. Car Lower Body (fully occludes driver's lower body!)
+        ctx.fillStyle = carColor;
+        ctx.beginPath(); ctx.roundRect(-145, -42, 290, 56, 18); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fef08a';
         ctx.beginPath(); ctx.roundRect(128, -28, 16, 18, 5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#ef4444';
         ctx.beginPath(); ctx.roundRect(-144, -28, 12, 18, 4); ctx.fill(); ctx.stroke();
 
-        // Rotating 2D Wheels
+        // Wheels
         [-84, 84].forEach(wx => {
             ctx.save();
             ctx.translate(wx, 14);
-            ctx.rotate(t * 9);
-            ctx.fillStyle = '#0f172a';
-            ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#cbd5e1';
-            ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+            ctx.rotate(isMoving ? t * 11 : 0);
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#475569'; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(12, 0); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke();
             ctx.restore();
         });
 
-        ctx.fillStyle = isSpeaking ? 'rgba(37, 99, 235, 0.94)' : 'rgba(15, 23, 42, 0.72)';
-        ctx.beginPath(); ctx.roundRect(-48, -172, 96, 22, 11); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(ch.name, 0, -157);
+        if (driverName) {
+            ctx.fillStyle = isSpeaking ? 'rgba(37, 99, 235, 0.94)' : 'rgba(15, 23, 42, 0.72)';
+            ctx.beginPath(); ctx.roundRect(-48, -132, 96, 22, 11); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(driverName, 0, -117);
+        }
         ctx.restore();
     }
 
@@ -918,6 +1043,9 @@
         } else if (action === 'thumbs_up') {
             rArm = -1.1; rFore = -1.15;
             lArm = 0.2; lFore = -0.25;
+        } else if (action === 'phone_call') {
+            rArm = -1.45; rFore = -1.48;
+            lArm = 0.25; lFore = -0.35;
         } else if (action === 'celebrate') {
             rArm = -2.55 + Math.sin(t * 9) * 0.22; rFore = -0.35;
             lArm = 2.55 - Math.sin(t * 9) * 0.22; lFore = 0.35;
@@ -998,6 +1126,10 @@
         drawBoneSegment(ctx, 34, 10, 8, skin, showBones);
         ctx.translate(0, 34);
         drawArticulatedHand(ctx, skin, action, t, false, showBones);
+        if (action === 'phone_call') {
+            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.roundRect(-6, -4, 13, 22, 3); ctx.fill(); ctx.stroke();
+        }
         ctx.restore();
 
         // Neck + Head
@@ -1194,19 +1326,55 @@
         drawBackground(ctx, scene.bg, globalTime, !!scene.driving);
         const activeTurn = (scene.turns || []).find(tr => localTime >= tr.startSec && localTime <= tr.endSec) || null;
         const speakerChar = activeTurn ? scene.characters.find(c => c.id === activeTurn.speakerId) : null;
+        const prog = clamp(localTime / Math.max(0.1, scene.durationSec), 0, 1);
 
-        scene.characters.forEach((ch, ci) => {
+        // Render Characters with Keyframe Trajectories & Impact/Fall Physics
+        scene.characters.forEach((ch) => {
             const isSpeaking = !!(activeTurn && activeTurn.speakerId === ch.id);
-            const action = isSpeaking ? (activeTurn.action || 'talk_gesture') : (scene.driving && ci === 0 ? 'drive' : 'idle');
-            const lookDir = speakerChar && !isSpeaking ? Math.sign(speakerChar.x - ch.x) : 0;
-            if (action === 'drive' && ch.type !== 'dog' && ch.type !== 'cat') {
-                draw2dCarAndDriver(ctx, ch, isSpeaking, activeTurn, localTime, globalTime, inst.showBones);
-            } else if (ch.type === 'dog' || ch.type === 'cat') {
-                drawQuadrupedCharacter(ctx, ch, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones);
-            } else {
-                drawBipedCharacter(ctx, ch, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones, lookDir);
+            let cx = ch.xStart !== undefined ? ch.xStart + (ch.xEnd - ch.xStart) * easeInOut(prog) : ch.x;
+            let cy = ch.yStart !== undefined ? ch.yStart + (ch.yEnd - ch.yStart) * easeInOut(prog) : ch.y;
+            let rot = 0;
+            let action = isSpeaking ? (activeTurn.action || 'talk_gesture') : (ch.defaultAction || 'idle');
+
+            if (ch.impactSec !== undefined && localTime >= ch.impactSec) {
+                const hitP = clamp((localTime - ch.impactSec) / 1.4, 0, 1);
+                cx = ch.xStart + (ch.xEnd - ch.xStart) * easeInOut(hitP);
+                cy = ch.yStart - Math.sin(hitP * Math.PI) * 145 + (ch.yEnd - ch.yStart) * hitP;
+                rot = hitP * 1.48;
+                action = 'celebrate';
+            } else if (action === 'fallen') {
+                rot = 1.48;
             }
+
+            const lookDir = speakerChar && !isSpeaking ? Math.sign((speakerChar.xStart || speakerChar.x) - cx) : (ch.facing || 0);
+            const charState = { ...ch, x: cx, y: cy };
+            ctx.save();
+            if (rot !== 0) {
+                ctx.translate(cx, cy);
+                ctx.rotate(rot);
+                ctx.translate(-cx, -cy);
+            }
+            if (ch.type === 'dog' || ch.type === 'cat') {
+                drawQuadrupedCharacter(ctx, charState, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones);
+            } else {
+                drawBipedCharacter(ctx, charState, action, isSpeaking, activeTurn, localTime, globalTime, inst.showBones, lookDir);
+            }
+            ctx.restore();
         });
+
+        // Render Foreground Vehicle (Car or Train) with Proper Occlusion
+        if (scene.vehicle) {
+            const v = scene.vehicle;
+            const moveP = v.impactSec ? clamp(localTime / Math.max(0.2, v.impactSec), 0, 1) : easeInOut(prog);
+            const vx = v.xStart + (v.xEnd - v.xStart) * moveP;
+            const isMoving = Math.abs(v.xEnd - v.xStart) > 5 && (!v.impactSec || localTime < v.impactSec);
+            const driverSpeaking = !!(activeTurn && speakerChar && speakerChar.name === v.driverName);
+            if (v.type === 'train') {
+                draw2dTrain(ctx, vx, v.y || 530, v.color || '#1d4ed8', v.driverName, globalTime);
+            } else {
+                draw2dCarAndDriver(ctx, vx, v.y || 595, v.color || '#dc2626', v.driverName, driverSpeaking, activeTurn, localTime, globalTime, isMoving);
+            }
+        }
 
         ctx.save();
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
