@@ -701,39 +701,30 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
             }
 
             const autoPayEl = document.getElementById('page-autopay-toggle');
-const wantAutoPay = !!(autoPayEl && autoPayEl.checked && plan.id !== 'TRIAL');
-let orderData = null;
-            try {
-                const resp = await fetch('/.netlify/functions/razorpay-create-order', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        amount: finalPaise,
-                        currency: "INR",
-autoPay: wantAutoPay,
-planName: `${plan.name} Monthly`,
-                        notes: { userId: uid, userEmail: email, planId: plan.id, coupon: activeCoupon ? activeCoupon.code : 'NONE' }
-                    })
-                });
-                if (resp.ok) orderData = await resp.json();
-            } catch (err) {
-                console.warn("Backend order creation warning:", err);
-            }
-
-            try {
-                const redirectUrl = `${window.location.origin}${window.location.pathname}?uid=${encodeURIComponent(uid)}&plan=${plan.id}&payment_status=success`;
-                const options = {
-                    key: (orderData && orderData.key_id) || "rzp_live_TaX2zuAv0lLUKf",
-                    amount: finalPaise,
-                    currency: "INR",
-                    name: "Codez48 Technologies",
-                    description: `${plan.name} (${plan.credits} AI Credits)`,
+            const wantAutoPay = !!(autoPayEl && autoPayEl.checked && plan.id !== 'TRIAL');
+            const orderPayload = JSON.stringify({
+                amount: (orderData && Number(orderData.amount) >= 100) ? Number(orderData.amount) : finalPaise,
+                    currency: 'INR',
+                    name: 'Codez48 Technologies',
+                    description: plan.name + ' (' + plan.credits + ' AI Credits)',
                     subscription_id: (orderData && orderData.subscription_id) ? orderData.subscription_id : undefined,
-order_id: (!(orderData && orderData.subscription_id) && orderData) ? orderData.id : undefined,
-recurring: (orderData && orderData.subscription_id) ? '1' : undefined,
-method: { upi: true, card: true, netbanking: true, wallet: true, emandate: true },
-upi: { flow: 'intent' },
-config: { display: { blocks: { upi_apps: { name: 'UPI Apps (GPay / PhonePe / Paytm)', instruments: [{ method: 'upi' }] } }, sequence: ['block.upi_apps'], preferences: { show_default_blocks: true } } },
+                    order_id: (!(orderData && orderData.subscription_id) && orderData && orderData.id) ? orderData.id : undefined,
+                    recurring: (orderData && orderData.subscription_id) ? '1' : undefined,
+                    method: wantAutoPay
+                        ? { upi: true, card: true, netbanking: true, wallet: true, emandate: true }
+                        : { upi: true, card: true, netbanking: true, wallet: true },
+                    config: {
+                        display: {
+                            blocks: {
+                                upi_apps: {
+                                    name: 'UPI (GPay / PhonePe / Paytm / QR)',
+                                    instruments: [{ method: 'upi', flows: ['qr', 'collect', 'intent'] }]
+                                }
+                            },
+                            sequence: ['block.upi_apps'],
+                            preferences: { show_default_blocks: true }
+                        }
+                    },
                     callback_url: redirectUrl,
                     redirect: false,
                     prefill: { email: email, contact: "9443210987" },
