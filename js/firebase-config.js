@@ -19,4 +19,10 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const functions = getFunctions(app);
-export const messaging = typeof window !== 'undefined' ? getMessaging(app) : null;
+export const messaging = (() => {
+    try {
+        return typeof window !== 'undefined' ? getMessaging(app) : null;
+    } catch (_) {
+        return null;
+    }
+})();

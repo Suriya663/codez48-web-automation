@@ -402,7 +402,10 @@
                     inspectUserAccount();
                 }, 400);
             });
-const storedEmail = params.get('email') || localStorage.getItem('c48_user_email') || 'rajnaga75556@gmail.com';
+const storedEmail = params.get('email') || sessionStorage.getItem('c48_pay_email') || localStorage.getItem('c48_user_email') || 'rajnaga75556@gmail.com';
+            if (storedEmail) localStorage.setItem('c48_user_email', storedEmail);
+            const sellerParam = (params.get('sellerId') || localStorage.getItem('c48_seller_id') || '').trim();
+            if (sellerParam) localStorage.setItem('c48_seller_id', sellerParam);
             document.getElementById('page-email-input').value = storedEmail;
 
             document.getElementById('page-email-input').addEventListener('input', (e) => {
@@ -441,6 +444,7 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
         });
 
         // 1. User Account Inspection & First-Time Trial Detection
+        let inspectRetryCount = 0;
         async function inspectUserAccount() {
             let raw = (document.getElementById('page-uid-input').value || '').trim();
             let uid = sanitizeUserId(raw);
@@ -449,17 +453,25 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
                 uid = generateUniqueUserId();
                 document.getElementById('page-uid-input').value = uid;
             }
-
             localStorage.setItem('c48_user_uid', uid);
             document.getElementById('display-user-id').textContent = uid;
             document.getElementById('summary-uid-text').textContent = uid;
-
             const emailInput = document.getElementById('page-email-input');
-            const emailVal = (emailInput ? emailInput.value : '').trim() || localStorage.getItem('c48_user_email') || 'rajnaga75556@gmail.com';
+            const emailVal = (emailInput ? emailInput.value : '').trim() || sessionStorage.getItem('c48_pay_email') || localStorage.getItem('c48_user_email') || 'rajnaga75556@gmail.com';
             document.getElementById('summary-email-text').textContent = emailVal;
-
+            const trialCard = document.getElementById('first-time-trial-card');
             if (!window.firebaseDb || !window.firestoreTools) {
-                setTimeout(inspectUserAccount, 500);
+                inspectRetryCount += 1;
+                if (inspectRetryCount <= 6) {
+                    setTimeout(inspectUserAccount, 500);
+                    return;
+                }
+                if (trialCard) trialCard.classList.remove('hidden');
+                document.getElementById('display-active-plan').textContent = 'Free Tier / Ready';
+                document.getElementById('display-credit-balance').textContent = '0 Credits';
+                document.getElementById('display-expiration').textContent = 'Activates upon payment';
+                feedback.innerHTML = '<span class="text-blue-400"><i class="fa-solid fa-circle-info"></i> Account ready: ' + uid + ' — Select ₹1 Trial Pass or any plan below.</span>';
+                updateDisplay();
                 return;
             }
 
@@ -467,7 +479,7 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
 
             try {
                 const { doc, getDoc, setDoc } = window.firestoreTools;
-                const snap = await getDoc(doc(window.firebaseDb, "pilot_users", uid));
+                const snap = await Promise.race([getDoc(doc(window.firebaseDb, "pilot_users", uid)), new Promise((_, rej) => setTimeout(() => rej(new Error("Account check timed out — ready for checkout")), 4500))]);
                 const trialCard = document.getElementById('first-time-trial-card');
 
                 if (snap.exists()) {
@@ -528,7 +540,11 @@ const storedEmail = params.get('email') || localStorage.getItem('c48_user_email'
                     feedback.innerHTML = '<span class="text-blue-400"><i class="fa-solid fa-circle-info"></i> User ID verified: Ready for subscription or ₹1 Starter Trial Pass.</span>';
                 }
             } catch (err) {
-                feedback.innerHTML = '<span class="text-rose-400">Notice: ' + err.message + '</span>';
+                if (trialCard) trialCard.classList.remove('hidden');
+                if (document.getElementById('display-active-plan').textContent === 'Checking...') document.getElementById('display-active-plan').textContent = 'Free Tier / Ready';
+                if (document.getElementById('display-credit-balance').textContent === 'Checking...') document.getElementById('display-credit-balance').textContent = '0 Credits';
+                if (document.getElementById('display-expiration').textContent === 'Checking...') document.getElementById('display-expiration').textContent = 'Activates upon payment';
+                feedback.innerHTML = '<span class="text-amber-400"><i class="fa-solid fa-circle-info"></i> ' + err.message + '</span>';
             }
 
             updateDisplay();
