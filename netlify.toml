@@ -60,6 +60,59 @@
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[redirects]]
+  from = "/store"
+  to = "/store/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/store/"
+  to = "/store/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/store/admin"
+  to = "/store/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/store/admin.html"
+  to = "/store/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/_hooks/c48/instabox-vm-events/v2"
+  to = "/.netlify/functions/instabox-webhook"
+  status = 200
+
+[[headers]]
+  for = "/_hooks/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-XSS-Protection = "1; mode=block"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/tools/payment.html"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store, no-cache, must-revalidate, private"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(self \"https://checkout.razorpay.com\" \"https://api.razorpay.com\")"
+    Content-Security-Policy = "default-src 'self' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://checkout.razorpay.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.googleapis.com https://*.firebaseio.com https://*.instabox.tech https://*.netlify.app; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; frame-ancestors 'none'; upgrade-insecure-requests;"
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

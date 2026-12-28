@@ -3,7 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Codez48 Pilot — Official Subscription & Payment Gateway</title>
+    <meta name="referrer" content="no-referrer">
+    <title>Codez48 Pilot — Secure Payment &amp; Subscription Upgrade</title>
+    <script>
+        window.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () {
+                try {
+                    const u = new URL(window.location.href);
+                    if (u.searchParams.has('email')) {
+                        const em = u.searchParams.get('email') || '';
+                        if (em) sessionStorage.setItem('c48_pay_email', em);
+                        u.searchParams.delete('email');
+                        window.history.replaceState({}, document.title, u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
+                    }
+                } catch (_) {}
+            }, 350);
+        });
+    </script>
     <script src="/js/cloud-api-bridge.js"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
