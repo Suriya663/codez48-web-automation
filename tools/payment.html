@@ -719,10 +719,45 @@ const storedEmail = params.get('email') || sessionStorage.getItem('c48_pay_email
             const autoPayEl = document.getElementById('page-autopay-toggle');
             const wantAutoPay = !!(autoPayEl && autoPayEl.checked && plan.id !== 'TRIAL');
             const orderPayload = JSON.stringify({
-                amount: (orderData && Number(orderData.amount) >= 100) ? Number(orderData.amount) : finalPaise,
+                amount: finalPaise,
+                amountPaise: finalPaise,
+                currency: 'INR',
+                autoPay: wantAutoPay,
+                planName: plan.id === 'TRIAL' ? 'Starter Trial Pass' : (plan.name + ' Monthly'),
+                notes: { userId: uid, userEmail: email, planId: plan.id, coupon: activeCoupon ? activeCoupon.code : 'NONE' }
+            });
+            let orderData = null;
+            const orderEndpoints = [
+                'https://3000-agreb3tun5gf3syz2zlyp47ckq.instabox.tech/api/razorpay/create-order',
+                '/.netlify/functions/razorpay-create-order'
+            ];
+            for (const endpoint of orderEndpoints) {
+                try {
+                    const resp = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: orderPayload
+                    });
+                    if (resp.ok) {
+                        const parsed = await resp.json();
+                        if (parsed && (parsed.id || parsed.subscription_id)) {
+                            orderData = parsed;
+                            break;
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Order endpoint warning:', endpoint, err);
+                }
+            }
+            try {
+                const redirectUrl = `${window.location.origin}${window.location.pathname}?uid=${encodeURIComponent(uid)}&plan=${plan.id}&payment_status=success`;
+                const effectiveAmountPaise = (orderData && Number(orderData.amount) >= 100) ? Number(orderData.amount) : finalPaise;
+                const options = {
+                    key: (orderData && orderData.key_id) || 'rzp_live_TaX2zuAv0lLUKf',
+                    amount: effectiveAmountPaise,
                     currency: 'INR',
                     name: 'Codez48 Technologies',
-                    description: plan.name + ' (' + plan.credits + ' AI Credits)',
+                    description: `${plan.name} (${plan.credits} AI Credits)`,
                     subscription_id: (orderData && orderData.subscription_id) ? orderData.subscription_id : undefined,
                     order_id: (!(orderData && orderData.subscription_id) && orderData && orderData.id) ? orderData.id : undefined,
                     recurring: (orderData && orderData.subscription_id) ? '1' : undefined,
